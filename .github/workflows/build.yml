@@ -23,6 +23,18 @@ jobs:
           pip install --upgrade pip setuptools
           pip install buildozer==1.5.0 Cython==0.29.36
 
+      - name: Verificar arquivos de proteção
+        run: |
+          echo "=== Verificando estrutura ==="
+          ls -R
+          echo "--- java ---"
+          ls -R java/ || echo "PASTA JAVA NÃO ENCONTRADA!"
+          echo "--- templates ---"
+          ls -R templates/ || echo "PASTA TEMPLATES NÃO ENCONTRADA!"
+          # Cria as pastas se não existirem para não dar erro
+          mkdir -p java/org/timeruser
+          mkdir -p templates
+
       - name: Build APK
         run: |
           yes | buildozer -v android debug
