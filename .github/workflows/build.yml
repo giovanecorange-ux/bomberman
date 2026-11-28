@@ -1,4 +1,4 @@
-name: Build Pacman APK
+name: Build TimerUssr APK
 on: [push]
 jobs:
   build:
@@ -30,5 +30,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: pacman-apk
+          name: timerussr-apk
           path: bin/*.apk
