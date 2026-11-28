@@ -20,7 +20,7 @@ SITES_PORNO = [
 ]
 
 try:
-    from jnius import autoclass, cast
+    from jnius import autoclass
     PythonActivity = autoclass('org.kivy.android.PythonActivity')
     Context = autoclass('android.content.Context')
     ANDROID = True
@@ -59,45 +59,30 @@ def set_dados_moveis(ativar):
         activity = PythonActivity.mActivity
         conn = activity.getSystemService(Context.CONNECTIVITY_SERVICE)
         try:
-            cls = conn.getClass()
-            method = cls.getMethod("setMobileDataEnabled", bool)
-            method.invoke(conn, ativar)
+            Boolean = autoclass('java.lang.Boolean')
+            method = conn.getClass().getMethod("setMobileDataEnabled", Boolean.TYPE)
+            method.invoke(conn, Boolean(ativar))
         except Exception as e:
-            print("Dados móveis precisam de permissão de sistema:", e)
+            print("Dados moveis:", e)
     except Exception as e:
-        print("Erro dados móveis:", e)
+        print("Erro dados moveis:", e)
 
 def set_internet(ativar):
     set_wifi(ativar)
     set_dados_moveis(ativar)
 
-def ativar_bloqueio_porno(ativar):
-    if not ANDROID: return
-    try:
-        if ativar:
-            print("Bloqueio porno ATIVADO - DNS 1.1.1.3")
-        else:
-            print("Bloqueio porno DESATIVADO")
-    except Exception as e:
-        print("Erro bloqueio porno:", e)
-
-# --- NOVO: PROTEÇÃO CONTRA DESINSTALAR ---
 def pedir_admin():
-    """Pede para virar Administrador do dispositivo - sem isso não bloqueia desinstalar"""
     if not ANDROID: return False
     try:
         activity = PythonActivity.mActivity
-        DevicePolicyManager = autoclass('android.app.admin.DevicePolicyManager')
         ComponentName = autoclass('android.content.ComponentName')
         Intent = autoclass('android.content.Intent')
-        # Nome do receiver que você tem que criar no AndroidManifest
-        # <receiver android:name=".TimerAdminReceiver" android:permission="android.permission.BIND_DEVICE_ADMIN">
         comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         if not dpm.isAdminActive(comp):
             intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
             intent.putExtra("android.app.extra.DEVICE_ADMIN", comp)
-            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Timer User precisa ser Administrador para não ser desinstalado sem senha")
+            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Timer User precisa ser Administrador para nao ser desinstalado sem senha")
             activity.startActivity(intent)
             return False
         return True
@@ -109,7 +94,6 @@ def is_admin_ativo():
     if not ANDROID: return False
     try:
         activity = PythonActivity.mActivity
-        DevicePolicyManager = autoclass('android.app.admin.DevicePolicyManager')
         ComponentName = autoclass('android.content.ComponentName')
         comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
@@ -118,14 +102,12 @@ def is_admin_ativo():
         return False
 
 def tentar_remover_admin_com_senha(senha_digitada, callback):
-    """Só deixa remover o Admin (e desinstalar) se a senha for piramide"""
     if senha_digitada.strip().lower() != SENHA_MESTRE:
         return False
     if not ANDROID: return True
     try:
         activity = PythonActivity.mActivity
         ComponentName = autoclass('android.content.ComponentName')
-        DevicePolicyManager = autoclass('android.app.admin.DevicePolicyManager')
         comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         dpm.removeActiveAdmin(comp)
@@ -152,31 +134,26 @@ class TelaConfig(Screen):
         self.config = carregar_config()
         lay = BoxLayout(orientation='vertical', padding=20, spacing=12)
         lay.add_widget(Label(text="Timer User", font_size='32sp', bold=True, color=(0.2,0.8,1,1), size_hint_y=0.12))
-        
-        # AVISO DE PROTEÇÃO
         self.lbl_admin = Label(text="", color=(1,0.5,0,1), size_hint_y=0.08)
         lay.add_widget(self.lbl_admin)
-
-        lay.add_widget(Label(text="Horário de permissão de uso:", bold=True, size_hint_y=0.07))
+        lay.add_widget(Label(text="Horario de permissao de uso:", bold=True, size_hint_y=0.07))
         horarios = BoxLayout(size_hint_y=0.11, spacing=10)
         self.txt_inicio = TextInput(text=self.config["inicio"], multiline=False, halign='center', font_size='20sp')
         self.txt_fim = TextInput(text=self.config["fim"], multiline=False, halign='center', font_size='20sp')
-        horarios.add_widget(Label(text="Início:"))
+        horarios.add_widget(Label(text="Inicio:"))
         horarios.add_widget(self.txt_inicio)
         horarios.add_widget(Label(text="Fim:"))
         horarios.add_widget(self.txt_fim)
         lay.add_widget(horarios)
-        lay.add_widget(Label(text="Permissões:", bold=True, size_hint_y=0.07))
-        self.add_permissao(lay, "Desativar Internet (WiFi + Dados Móveis) fora do horário", "internet")
+        lay.add_widget(Label(text="Permissoes:", bold=True, size_hint_y=0.07))
+        self.add_permissao(lay, "Desativar Internet (WiFi + Dados) fora do horario", "internet")
         self.add_permissao(lay, "Bloquear tela. (Mostra Tela de Bloqueio Sleep)", "bloqueio_tela")
         self.add_permissao(lay, "Bloquear sites porno", "bloquear_porno")
-        self.add_permissao(lay, "Proteger desinstalação com senha piramide", "proteger_desinstalar")
-
-        btn_admin = Button(text="ATIVAR PROTEÇÃO ANTI-DESINSTALAR", background_color=(0.9,0.5,0,1), size_hint_y=0.12, bold=True)
+        self.add_permissao(lay, "Proteger desinstalacao com senha piramide", "proteger_desinstalar")
+        btn_admin = Button(text="ATIVAR PROTECAO ANTI-DESINSTALAR", background_color=(0.9,0.5,0,1), size_hint_y=0.12, bold=True)
         btn_admin.bind(on_release=self.ativar_protecao)
         lay.add_widget(btn_admin)
-
-        btn_salvar = Button(text="SALVAR CONFIGURAÇÃO", background_color=(0.15,0.75,0.25,1), size_hint_y=0.13, bold=True)
+        btn_salvar = Button(text="SALVAR CONFIGURACAO", background_color=(0.15,0.75,0.25,1), size_hint_y=0.13, bold=True)
         btn_salvar.bind(on_release=self.salvar)
         lay.add_widget(btn_salvar)
         self.add_widget(lay)
@@ -184,15 +161,14 @@ class TelaConfig(Screen):
 
     def atualizar_status_admin(self):
         if is_admin_ativo():
-            self.lbl_admin.text = "✓ Protegido: só desinstala com senha piramide"
+            self.lbl_admin.text = "Protegido: so desinstala com senha piramide"
             self.lbl_admin.color = (0.2,0.9,0.2,1)
         else:
-            self.lbl_admin.text = "⚠ NÃO PROTEGIDO: clique em ATIVAR PROTEÇÃO"
+            self.lbl_admin.text = "NAO PROTEGIDO: clique em ATIVAR PROTECAO"
             self.lbl_admin.color = (1,0.5,0,1)
 
     def ativar_protecao(self, *a):
         if is_admin_ativo():
-            # Se já é admin, pede senha para desativar
             self.pedir_senha_para_desativar()
         else:
             pedir_admin()
@@ -200,7 +176,7 @@ class TelaConfig(Screen):
 
     def pedir_senha_para_desativar(self):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
-        box.add_widget(Label(text="Digite senha para desativar proteção:"))
+        box.add_widget(Label(text="Digite senha para desativar protecao:"))
         campo = TextInput(password=True, multiline=False)
         lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo)
@@ -235,7 +211,7 @@ class TelaSleep(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
-        lay.add_widget(Label(text="Telefone está em horário de dormir", font_size='24sp', bold=True, color=(1,1,1,1), size_hint_y=0.3))
+        lay.add_widget(Label(text="Telefone esta em horario de dormir", font_size='24sp', bold=True, color=(1,1,1,1), size_hint_y=0.3))
         lay.add_widget(Label(text="Digite a senha do Monitor para desbloquear:", font_size='16sp', size_hint_y=0.1))
         self.campo_senha = TextInput(hint_text="Digite a senha...", password=True, multiline=False, size_hint_y=0.15, font_size='20sp', background_color=(1,1,1,1), foreground_color=(0,0,0,1))
         self.campo_senha.bind(on_text_validate=self.checar_senha)
@@ -267,10 +243,6 @@ class Gerenciador(ScreenManager):
 
     def verificar_horario(self, *a):
         cfg = carregar_config()
-        ativar_bloqueio_porno(cfg.get("bloquear_porno", True))
-        # Se proteção ligada e não é admin, tenta pedir
-        if cfg.get("proteger_desinstalar") and not is_admin_ativo():
-            pass # não força toda hora, só avisa na tela config
         if not cfg.get("bloqueio_tela"): return
         try:
             agora = datetime.now().strftime("%H:%M")
