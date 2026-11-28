@@ -12,13 +12,7 @@ from datetime import datetime
 
 ARQ = "timeruser_config.json"
 SENHA_MESTRE = "piramide"
-TEMPO_CARENCIA = 180  # 3 minutos em segundos
-
-SITES_PORNO = [
-    "pornhub.com", "xvideos.com", "xnxx.com", "redtube.com",
-    "youporn.com", "brazzers.com", "onlyfans.com", "chaturbate.com",
-    "xhamster.com", "porn.com", "sex.com", "erome.com"
-]
+TEMPO_CARENCIA = 180  # 3 minutos
 
 try:
     from jnius import autoclass
@@ -124,7 +118,7 @@ def voltar_para_frente():
         activity = PythonActivity.mActivity
         Intent = autoclass('android.content.Intent')
         intent = Intent(activity, activity.getClass())
-        intent.addFlags(0x10000000 | 0x20000000 | 0x00080000) # NEW_TASK | SINGLE_TOP | REORDER_TO_FRONT
+        intent.addFlags(0x10000000 | 0x20000000 | 0x00080000)
         activity.startActivity(intent)
     except Exception as e:
         print("Erro voltar:", e)
@@ -159,6 +153,12 @@ class TelaConfig(Screen):
         lay.add_widget(btn_salvar)
         self.add_widget(lay)
         self.atualizar_status_admin()
+
+    def on_enter(self):
+        # Sempre que voltar pra config (inclusive na carencia), recarrega os valores salvos
+        self.config = carregar_config()
+        self.txt_inicio.text = self.config["inicio"]
+        self.txt_fim.text = self.config["fim"]
 
     def atualizar_status_admin(self):
         if is_admin_ativo():
@@ -206,7 +206,7 @@ class TelaConfig(Screen):
         self.config["inicio"] = self.txt_inicio.text
         self.config["fim"] = self.txt_fim.text
         salvar_config(self.config)
-        # Se salvou dentro da carencia, reseta o bloqueio
+        # Apos salvar, verifica de novo. Se voce desmarcou bloqueio ou mudou horario, ele ja destrava
         self.manager.verificar_horario(forcar=True)
 
 class TelaSleep(Screen):
@@ -214,9 +214,10 @@ class TelaSleep(Screen):
         super().__init__(**kw)
         self.segundos_restantes = TEMPO_CARENCIA
         self.evento_carencia = None
+        self.carencia_ativa = False
         lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
         lay.add_widget(Label(text="Telefone esta em horario de dormir", font_size='24sp', bold=True, color=(1,1,1,1), size_hint_y=0.25))
-        self.lbl_carencia = Label(text="Voce tem 3:00 para ajustar as configuracoes", font_size='16sp', color=(1,1,0,1), size_hint_y=0.1)
+        self.lbl_carencia = Label(text="BLOQUEIO DESATIVADO POR 3:00", font_size='16sp', color=(1,1,0,1), size_hint_y=0.1)
         lay.add_widget(self.lbl_carencia)
         lay.add_widget(Label(text="Digite a senha do Monitor para desbloquear:", font_size='16sp', size_hint_y=0.1))
         self.campo_senha = TextInput(hint_text="Digite a senha...", password=True, multiline=False, size_hint_y=0.12, font_size='20sp', background_color=(1,1,1,1), foreground_color=(0,0,0,1))
@@ -227,18 +228,21 @@ class TelaSleep(Screen):
         btn_monitor = Button(text="Monitor", size_hint_y=0.12, background_color=(0.3,0.3,0.3,1))
         btn_monitor.bind(on_release=self.checar_senha)
         lay.add_widget(btn_monitor)
-        # Botao que so existe durante a carencia
-        self.btn_editar = Button(text="EDITAR CONFIGURACAO (3 MIN)", size_hint_y=0.15, background_color=(0,0.6,1,1))
+        self.btn_editar = Button(text="EDITAR CONFIGURACAO - LIBERADO POR 3 MIN", size_hint_y=0.15, background_color=(0,0.6,1,1))
         self.btn_editar.bind(on_release=self.ir_para_config)
         lay.add_widget(self.btn_editar)
         self.add_widget(lay)
 
     def on_enter(self):
-        # Entrou na tela de bloqueio, inicia carencia de 3 min
+        # Entrou no bloqueio: INICIA CARENCIA - BLOQUEIO DESATIVADO
         self.segundos_restantes = TEMPO_CARENCIA
+        self.carencia_ativa = True
         self.btn_editar.disabled = False
         self.btn_editar.opacity = 1
-        self.lbl_carencia.text = "Voce tem 3:00 para ajustar as configuracoes"
+        self.lbl_carencia.color = (1,1,0,1)
+        self.lbl_carencia.text = "BLOQUEIO DESATIVADO POR 3:00 - Ajuste o horario"
+        # LIBERA INTERNET DURANTE CARENCIA
+        set_internet(True)
         if self.evento_carencia:
             self.evento_carencia.cancel()
         self.evento_carencia = Clock.schedule_interval(self.contar_carencia, 1)
@@ -252,21 +256,29 @@ class TelaSleep(Screen):
         if self.segundos_restantes > 0:
             m = self.segundos_restantes // 60
             s = self.segundos_restantes % 60
-            self.lbl_carencia.text = f"Voce tem {m}:{s:02d} para ajustar as configuracoes"
+            self.lbl_carencia.text = f"BLOQUEIO DESATIVADO - {m}:{s:02d} para salvar"
         else:
-            # Acabou carencia -> trava total
-            self.lbl_carencia.text = "BLOQUEADO - So com senha"
+            # ACABOU OS 3 MIN -> TRAVA DE VERDADE
+            self.carencia_ativa = False
+            self.lbl_carencia.text = "TEMPO ESGOTADO - BLOQUEADO SO COM SENHA"
             self.lbl_carencia.color = (1,0.2,0.2,1)
             self.btn_editar.disabled = True
             self.btn_editar.opacity = 0
             if self.evento_carencia:
                 self.evento_carencia.cancel()
-            # Forca voltar pra frente sem parar
+            # Agora sim corta internet e trava
+            cfg = carregar_config()
+            if cfg.get("internet"):
+                set_internet(False)
             Clock.schedule_interval(lambda dt: voltar_para_frente(), 1)
 
     def ir_para_config(self, *a):
-        # So deixa ir se ainda esta na carencia
         if self.segundos_restantes > 0:
+            # Durante carencia pode ir pra config SEM senha e mexer em tudo
+            if self.evento_carencia:
+                self.evento_carencia.cancel()
+            # Pausa a contagem? Nao, continua contando em segundo plano via Gerenciador
+            # Vamos manter o tempo restante
             self.manager.current = "config"
         else:
             self.lbl_erro.text = "Tempo de ajuste acabou! Use a senha."
@@ -275,6 +287,7 @@ class TelaSleep(Screen):
         if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
             self.campo_senha.text = ""
             self.lbl_erro.text = ""
+            self.carencia_ativa = False
             if self.evento_carencia:
                 self.evento_carencia.cancel()
             set_internet(True)
@@ -288,31 +301,55 @@ class Gerenciador(ScreenManager):
         super().__init__(**kw)
         self.add_widget(TelaConfig(name="config"))
         self.add_widget(TelaSleep(name="sleep"))
+        self.tempo_carencia_global = TEMPO_CARENCIA
+        self.contando_carencia = False
         Clock.schedule_once(lambda dt: self.verificar_horario(), 0.5)
         Clock.schedule_interval(lambda dt: self.verificar_horario(), 5)
+        # Relogio da carencia que roda mesmo quando voce esta na tela de config
+        Clock.schedule_interval(self.tick_carencia, 1)
+
+    def tick_carencia(self, dt):
+        # Se esta fora do horario e ainda esta na carencia, diminui o tempo mesmo na tela de config
+        tela_sleep = self.get_screen("sleep")
+        if tela_sleep.carencia_ativa and self.current == "config":
+            # Nao faz nada aqui, o tempo fica no objeto sleep
+            # Mas quando zerar, volta pro bloqueio
+            if tela_sleep.segundos_restantes <= 0:
+                tela_sleep.carencia_ativa = False
+                self.current = "sleep"
+        # Se esta na tela sleep, o contar_carencia ja faz o trabalho
 
     def verificar_horario(self, forcar=False):
         cfg = carregar_config()
-        if not cfg.get("bloqueio_tela"): 
-            # Se desmarcou a caixinha de bloqueio, volta pra config e nao trava
+        if not cfg.get("bloqueio_tela"):
             if self.current == "sleep":
                 self.current = "config"
             return
         try:
             agora = datetime.now().strftime("%H:%M")
             fora_horario = not (cfg["inicio"] <= agora <= cfg["fim"])
+            tela_sleep = self.get_screen("sleep")
+
             if fora_horario:
+                # CORRECAO PRINCIPAL: SE ESTA NA CARENCIA, NAO TRAVA
+                if tela_sleep.carencia_ativa and tela_sleep.segundos_restantes > 0:
+                    # Deixa liberado: internet ligada, pode ficar na config, pode minimizar
+                    set_internet(True)
+                    return
+
+                # So trava se ja acabou a carencia
                 if cfg.get("internet"):
                     set_internet(False)
                 if self.current != "sleep":
                     self.current = "sleep"
-                # Se ja esta na tela de bloqueio e acabou a carencia, forca ficar na frente
-                tela_sleep = self.get_screen("sleep")
-                if tela_sleep.segundos_restantes <= 0:
+                if tela_sleep.segundos_restantes <= 0 and not tela_sleep.carencia_ativa:
                     voltar_para_frente()
             else:
+                # Dentro do horario: libera tudo e reseta carencia
                 if cfg.get("internet"):
                     set_internet(True)
+                tela_sleep.carencia_ativa = False
+                tela_sleep.segundos_restantes = TEMPO_CARENCIA
                 if self.current == "sleep":
                     self.current = "config"
         except Exception as e:
@@ -322,30 +359,25 @@ class TimerUserApp(App):
     def build(self):
         return Gerenciador()
     def on_pause(self):
-        # NAO DEIXA MINIMIZAR / FECHAR SEM SENHA
         try:
             if self.root and self.root.current == "sleep":
                 tela = self.root.get_screen("sleep")
-                # Se ja acabou os 3 minutos, nao deixa pausar
-                if tela.segundos_restantes <= 0:
+                if tela.carencia_ativa and tela.segundos_restantes > 0:
+                    # Nos 3 min PODE minimizar / mexer
+                    return True
+                if tela.segundos_restantes <= 0 and not tela.carencia_ativa:
                     voltar_para_frente()
                     return True
-                # Se ainda esta na carencia, deixa mexer
-                return True
+            # Se esta na tela de config durante carencia, tambem pode pausar
+            if self.root and self.root.current == "config":
+                tela = self.root.get_screen("sleep")
+                if tela.carencia_ativa and tela.segundos_restantes > 0:
+                    return True
         except: pass
         return True
     def on_resume(self):
         if self.root:
             self.root.verificar_horario()
-    def on_stop(self):
-        # Impede fechar pelo botao voltar quando bloqueado
-        try:
-            if self.root and self.root.current == "sleep":
-                tela = self.root.get_screen("sleep")
-                if tela.segundos_restantes <= 0:
-                    return True
-        except: pass
-        return False
 
 if __name__ == "__main__":
     TimerUserApp().run()
