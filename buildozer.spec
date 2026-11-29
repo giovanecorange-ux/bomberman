@@ -5,14 +5,12 @@ package.domain = org.timeruser
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,mp3,wav,json,xml
 version = 1.4
-requirements = python3,kivy==2.3.0,pyjnius
+requirements = python3,kivy==2.3.0,pyjnius,android
 orientation = portrait
 fullscreen = 0
-icon.filename = %(source.dir)s/icon.png
-presplash.filename = %(source.dir)s/icon.png
 android.api = 33
 android.minapi = 24
-android.ndk = 23b
+android.ndk = 25b
 android.accept_sdk_license = True
 android.archs = arm64-v8a,armeabi-v7a
 p4a.branch = v2024.01.21
