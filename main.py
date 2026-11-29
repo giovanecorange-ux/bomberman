@@ -88,17 +88,24 @@ def set_internet(ativar):
         wifi.setWifiEnabled(ativar)
     except: pass
 
+def get_comp_admin():
+    # CORRIGIDO: usa o pacote real, nao fixo
+    activity = PythonActivity.mActivity
+    ComponentName = autoclass('android.content.ComponentName')
+    pkg = activity.getPackageName()
+    return ComponentName(pkg, pkg + ".TimerAdminReceiver")
+
 def pedir_admin():
     if not ANDROID: return False
     try:
         activity = PythonActivity.mActivity
-        ComponentName = autoclass('android.content.ComponentName')
-        comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
+        comp = get_comp_admin()
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         if not dpm.isAdminActive(comp):
             intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
             intent.putExtra("android.app.extra.DEVICE_ADMIN", comp)
-            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Protecao contra desinstalacao - Senha: piramide")
+            # CORRIGIDO: sem mostrar a senha piramide aqui
+            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Protecao contra desinstalacao. Para desativar, abra o app Corange e digite a senha dos pais.")
             activity.startActivity(intent)
             return False
         return True
@@ -108,8 +115,7 @@ def is_admin_ativo():
     if not ANDROID: return False
     try:
         activity = PythonActivity.mActivity
-        ComponentName = autoclass('android.content.ComponentName')
-        comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
+        comp = get_comp_admin()
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         return dpm.isAdminActive(comp)
     except: return False
@@ -118,9 +124,6 @@ def voltar_para_frente():
     if not ANDROID: return
     try:
         activity = PythonActivity.mActivity
-        intent = Intent(activity, activity.getClass())
-        intent.addFlags(0x10000000 | 0x20000000 | 0x00080000 | 0x00000002)
-        activity.startActivity(intent)
         activity.moveTaskToFront(activity.getTaskId(), 0)
     except: pass
 
@@ -132,9 +135,13 @@ class TelaSetup(Screen):
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
         lay.add_widget(Label(text="2 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
         self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.18)
-        btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
-        btn1.bind(on_release=lambda x: (abrir_overlay(), pedir_admin()))
+        # CORRIGIDO: Passo 1 agora é só Overlay, Admin é separado
+        btn1 = Button(text="PASSO 1 - Permitir sobre outros apps", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
+        btn1.bind(on_release=lambda x: abrir_overlay())
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
+        self.btn_admin = Button(text="PASSO 1B - Ativar Anti-desinstalar (Admin)", background_color=(0.8,0.5,0.1,1), size_hint_y=0.14)
+        self.btn_admin.bind(on_release=lambda x: pedir_admin())
+        lay.add_widget(self.btn_admin)
         self.lbl2 = Label(text="PASSO 2 - Bateria\nStatus: NÃO OTIMIZADO", size_hint_y=0.18)
         btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
         btn2.bind(on_release=lambda x: abrir_bateria())
@@ -162,7 +169,6 @@ class TelaSetup(Screen):
         cfg = carregar_config()
         cfg["setup_concluido"] = True
         salvar_config(cfg)
-        pedir_admin()
         self.manager.current = "config"
 
 class TelaConfig(Screen):
@@ -224,8 +230,7 @@ class TelaConfig(Screen):
                 popup.dismiss()
                 if not ANDROID: return
                 try:
-                    ComponentName = autoclass('android.content.ComponentName')
-                    comp = ComponentName(PythonActivity.mActivity, "org.timeruser.TimerAdminReceiver")
+                    comp = get_comp_admin()
                     dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
                     dpm.removeActiveAdmin(comp)
                     self.atualizar_status_admin()
@@ -275,6 +280,15 @@ class TelaSleep(Screen):
     def on_enter(self):
         cfg = carregar_config()
         if cfg.get("internet"): set_internet(False)
+        # CORRIGIDO: tela cheia imersiva, esconde barra
+        try:
+            from jnius import autoclass
+            View = autoclass("android.view.View")
+            activity = PythonActivity.mActivity
+            decor = activity.getWindow().getDecorView()
+            flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+            decor.setSystemUiVisibility(flags)
+        except: pass
         if self.evento_travamento: self.evento_travamento.cancel()
         self.evento_travamento = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.2)
         self.campo_senha.text = ""; self.lbl_erro.text = ""
