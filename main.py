@@ -11,7 +11,6 @@ from kivy.core.window import Window
 import json, os
 from datetime import datetime, timedelta
 
-# CORRIGIDO: Caminho unico - usa user_data_dir no Android
 def get_arq():
     try:
         from kivy.app import App
@@ -23,7 +22,7 @@ def get_arq():
     return "timeruser_config.json"
 
 ARQ = get_arq()
-SENHA_MESTRE = "piramide"  # NAO mostre essa variavel em nenhum titulo de popup
+SENHA_MESTRE = "piramide"
 
 try:
     from jnius import autoclass
@@ -51,12 +50,10 @@ def carregar_config():
         except: pass
     return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"bloquear_porno": True,"proteger_desinstalar": True, "setup_concluido": False}
 
-# CORRIGIDO: Funciona atravessando meia-noite (ex: 23:00 ate 06:00)
 def is_fora_horario(inicio, fim, agora):
     if inicio <= fim:
         return not (inicio <= agora <= fim)
     else:
-        # Atravessa meia-noite: liberado se agora >= inicio OU agora <= fim
         return not (agora >= inicio or agora <= fim)
 
 def is_overlay_ativo():
@@ -145,16 +142,16 @@ class TelaSetup(Screen):
         lay = BoxLayout(orientation='vertical', padding=20, spacing=12)
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.05))
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
-        lay.add_widget(Label(text="3 passos obrigatórios - Sem isso o bloqueio pode ser minimizado", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
-        self.lbl1 = Label(text="PASSO 1 - Travar tela (Sobrepor)\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
+        lay.add_widget(Label(text="3 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
+        self.lbl1 = Label(text="PASSO 1 - Travar tela\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
         btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn1.bind(on_release=lambda x: abrir_overlay())
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
-        self.lbl2 = Label(text="PASSO 2 - Bloquear sites porno (Acessibilidade)\nStatus: NÃO PERMITIDA", size_hint_y=0.15)
+        self.lbl2 = Label(text="PASSO 2 - Bloquear sites porno\nStatus: NÃO PERMITIDA", size_hint_y=0.15)
         btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn2.bind(on_release=lambda x: abrir_acessibilidade())
         lay.add_widget(self.lbl2); lay.add_widget(btn2)
-        self.lbl3 = Label(text="PASSO 3 - Não deixar Android desligar (Bateria)\nStatus: NÃO OTIMIZADO", size_hint_y=0.15)
+        self.lbl3 = Label(text="PASSO 3 - Bateria\nStatus: NÃO OTIMIZADO", size_hint_y=0.15)
         btn3 = Button(text="ATIVAR AGORA - PASSO 3", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn3.bind(on_release=lambda x: abrir_bateria())
         lay.add_widget(self.lbl3); lay.add_widget(btn3)
@@ -170,7 +167,7 @@ class TelaSetup(Screen):
         ok3 = is_bateria_ok()
         self.lbl1.text = f"PASSO 1 - Travar tela\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
-        self.lbl2.text = f"PASSO 2 - Bloquear sites porno\nStatus: {'✅ PERMITIDA' if ok2 else '❌ NÃO PERMITIDA'}"
+        self.lbl2.text = f"PASSO 2 - Bloquear porno\nStatus: {'✅ PERMITIDA' if ok2 else '❌ NÃO PERMITIDA'}"
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
         self.lbl3.text = f"PASSO 3 - Bateria\nStatus: {'✅ OTIMIZADO' if ok3 else '❌ NÃO OTIMIZADO'}"
         self.lbl3.color = (0.2,0.9,0.2,1) if ok3 else (1,0.3,0.3,1)
@@ -191,7 +188,7 @@ class TelaConfig(Screen):
         self.checks = {}
         lay = BoxLayout(orientation='vertical', padding=20, spacing=10)
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.04))
-        lay.add_widget(Label(text="Contribua com o Desenvolvedor PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=0.04))
+        lay.add_widget(Label(text="PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=0.04))
         lay.add_widget(Label(text="Timer User", font_size='30sp', bold=True, color=(0.2,0.8,1,1), size_hint_y=0.12))
         self.lbl_admin = Label(text="", color=(1,0.5,0,1), size_hint_y=0.07, font_size='12sp')
         lay.add_widget(self.lbl_admin)
@@ -232,11 +229,10 @@ class TelaConfig(Screen):
 
     def pedir_senha_para_desativar(self, chk_ref=None):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
-        box.add_widget(Label(text="Digite a senha:"))
+        box.add_widget(Label(text="Digite a senha para desativar protecao:"))
         campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo); box.add_widget(lbl)
         btn = Button(text="Desativar"); box.add_widget(btn)
-        # CORRIGIDO: Titulo nao mostra mais a senha
         popup = Popup(title="Senha de seguranca", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
@@ -292,7 +288,7 @@ class TelaSleep(Screen):
         cfg = carregar_config()
         if cfg.get("internet"): set_internet(False)
         if self.evento_travamento: self.evento_travamento.cancel()
-        self.evento_travamento = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.5)
+        self.evento_travamento = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.2)
         self.campo_senha.text = ""; self.lbl_erro.text = ""
         Clock.schedule_once(lambda dt: setattr(self.campo_senha, 'focus', True), 0.3)
 
@@ -300,11 +296,16 @@ class TelaSleep(Screen):
         if self.evento_travamento: self.evento_travamento.cancel()
 
     def checar_senha(self, *a):
+        # NOVA REGRA: Digitar piramide desativa o bloqueio por tempo pra sempre
         if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
             self.campo_senha.text = ""; self.lbl_erro.text = ""
             if self.evento_travamento: self.evento_travamento.cancel()
             set_internet(True)
-            self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
+            cfg = carregar_config()
+            cfg["bloqueio_tela"] = False
+            salvar_config(cfg)
+            print("TimerUser: bloqueio por horario DESATIVADO via senha")
+            self.manager.liberado_por_senha_ate = None
             self.manager.current = "config"
         else:
             self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
@@ -339,7 +340,6 @@ class Gerenciador(ScreenManager):
         if self.liberado_por_senha_ate and datetime.now() < self.liberado_por_senha_ate and not forcar: return
         try:
             agora = datetime.now().strftime("%H:%M")
-            # CORRIGIDO: Usa funcao que atravessa meia-noite
             fora_horario = is_fora_horario(cfg["inicio"], cfg["fim"], agora)
             if fora_horario:
                 if cfg.get("internet"): set_internet(False)
@@ -352,11 +352,9 @@ class Gerenciador(ScreenManager):
 
 class TimerUserApp(App):
     def build(self): return Gerenciador()
-    # CORRIGIDO: Inicia o servico sozinho quando o app abre
     def on_start(self):
         if ANDROID:
             try:
-                from jnius import autoclass
                 Intent = autoclass('android.content.Intent')
                 act = PythonActivity.mActivity
                 intent = Intent()
