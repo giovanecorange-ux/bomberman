@@ -1,183 +1,281 @@
-import os, json, time, subprocess
 from kivy.app import App
-from kivy.uix.screenmanager import ScreenManager, Screen
+from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
-from kivy.uix.button import Button
-from kivy.uix.spinner import Spinner
-from kivy.clock import Clock
+from kivy.uix.checkbox import CheckBox
+from kivy.uix.screenmanager import Screen, ScreenManager
+from kivy.uix.popup import Popup
 from kivy.core.window import Window
-from kivy.utils import platform
+import json, os
+from datetime import datetime, timedelta
 
-SENHA = "piramide"  # senha fica só aqui dentro, nunca aparece na tela
-CONFIG = "config.json"
-ARQUIVO_LIBERACAO = "liberacao.txt"
+ARQ = "timeruser_config.json"
+SENHA_MESTRE = "piramide"
+
+try:
+    from jnius import autoclass
+    PythonActivity = autoclass('org.kivy.android.PythonActivity')
+    Context = autoclass('android.content.Context')
+    ANDROID = True
+except:
+    ANDROID = False
+
+def salvar_config(d):
+    with open(ARQ, "w") as f: json.dump(d, f)
 
 def carregar_config():
-    if os.path.exists(CONFIG):
+    if os.path.exists(ARQ):
         try:
-            with open(CONFIG) as f: return json.load(f)
+            with open(ARQ, "r") as f: return json.load(f)
         except: pass
-    return {"inicio": "06:30", "fim": "22:30", "bloqueio_tempo": "15"}
+    return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"bloquear_porno": True,"proteger_desinstalar": True}
 
-def salvar_config(c):
-    with open(CONFIG, "w") as f: json.dump(c, f)
-
-def esta_em_horario_bloqueio():
-    c = carregar_config()
+def set_wifi(ativar):
+    if not ANDROID: return
     try:
-        agora_min = int(time.strftime("%H"))*60 + int(time.strftime("%M"))
-        ini = int(c["inicio"].split(":")[0])*60 + int(c["inicio"].split(":")[1])
-        fim = int(c["fim"].split(":")[0])*60 + int(c["fim"].split(":")[1])
-        if ini < fim:
-            bloqueado = ini <= agora_min or agora_min >= fim
-            # logica: fora do intervalo permitido = bloqueado
-            # ex: inicio 06:30 fim 22:30 -> bloqueado se agora < 06:30 ou agora >= 22:30
-            bloqueado = agora_min < ini or agora_min >= fim
-        else:
-            bloqueado = agora_min >= fim and agora_min < ini
-    except:
-        bloqueado = False
-    # verifica liberação temporaria
-    if os.path.exists(ARQUIVO_LIBERACAO):
-        try:
-            with open(ARQUIVO_LIBERACAO) as f:
-                ate = float(f.read().strip())
-                if time.time() < ate:
-                    return False
-        except: pass
-    return bloqueado
+        wifi = PythonActivity.mActivity.getSystemService(Context.WIFI_SERVICE)
+        wifi.setWifiEnabled(ativar)
+    except: pass
+
+def set_dados_moveis(ativar):
+    if not ANDROID: return
+    try:
+        conn = PythonActivity.mActivity.getSystemService(Context.CONNECTIVITY_SERVICE)
+        Boolean = autoclass('java.lang.Boolean')
+        method = conn.getClass().getMethod("setMobileDataEnabled", Boolean.TYPE)
+        method.invoke(conn, Boolean(ativar))
+    except: pass
+
+def set_internet(ativar):
+    set_wifi(ativar); set_dados_moveis(ativar)
+
+def pedir_admin():
+    if not ANDROID: return False
+    try:
+        activity = PythonActivity.mActivity
+        ComponentName = autoclass('android.content.ComponentName')
+        Intent = autoclass('android.content.Intent')
+        comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
+        dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
+        if not dpm.isAdminActive(comp):
+            intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
+            intent.putExtra("android.app.extra.DEVICE_ADMIN", comp)
+            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Timer User precisa de protecao para funcionar")
+            activity.startActivity(intent)
+            return False
+        return True
+    except: return False
 
 def is_admin_ativo():
-    if platform != 'android': return False
+    if not ANDROID: return False
     try:
-        from jnius import autoclass
-        PythonActivity = autoclass('org.kivy.android.PythonActivity')
-        DevicePolicyManager = autoclass('android.app.admin.DevicePolicyManager')
-        ComponentName = autoclass('android.content.ComponentName')
         activity = PythonActivity.mActivity
-        dpm = activity.getSystemService(activity.DEVICE_POLICY_SERVICE)
-        comp = ComponentName(activity, autoclass('org.timeruser.TimerAdminReceiver'))
+        ComponentName = autoclass('android.content.ComponentName')
+        comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
+        dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         return dpm.isAdminActive(comp)
     except: return False
+
+def tentar_remover_admin_com_senha(senha_digitada, callback):
+    if senha_digitada.strip().lower() != SENHA_MESTRE: return False
+    if not ANDROID: return True
+    try:
+        activity = PythonActivity.mActivity
+        ComponentName = autoclass('android.content.ComponentName')
+        comp = ComponentName(activity, "org.timeruser.TimerAdminReceiver")
+        dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
+        dpm.removeActiveAdmin(comp)
+        callback(); return True
+    except: return False
+
+def voltar_para_frente():
+    if not ANDROID: return
+    try:
+        activity = PythonActivity.mActivity
+        Intent = autoclass('android.content.Intent')
+        intent = Intent(activity, activity.getClass())
+        intent.addFlags(0x10000000 | 0x20000000 | 0x00080000 | 0x00000002)
+        activity.startActivity(intent)
+        activity.moveTaskToFront(activity.getTaskId(), 0)
+    except: pass
+
+def iniciar_servico_segundo_plano():
+    if not ANDROID: return
+    try:
+        from android import AndroidService
+        service = AndroidService('Timer User ativo', 'Protegendo horario de dormir')
+        service.start('service/main.py')
+    except: pass
+
+class TelaConfig(Screen):
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.config = carregar_config()
+        self.checks = {}
+        lay = BoxLayout(orientation='vertical', padding=20, spacing=10)
+        lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.04))
+        lay.add_widget(Label(text="Contribua com o Desenvolvedor PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=0.04))
+        lay.add_widget(Label(text="Timer User", font_size='30sp', bold=True, color=(0.2,0.8,1,1), size_hint_y=0.12))
+        self.lbl_admin = Label(text="", color=(1,0.5,0,1), size_hint_y=0.07, font_size='12sp')
+        lay.add_widget(self.lbl_admin)
+        lay.add_widget(Label(text="Horario de permissao de uso:", bold=True, size_hint_y=0.06, font_size='13sp'))
+        horarios = BoxLayout(size_hint_y=0.1, spacing=10)
+        self.txt_inicio = TextInput(text=self.config["inicio"], multiline=False, halign='center', font_size='18sp')
+        self.txt_fim = TextInput(text=self.config["fim"], multiline=False, halign='center', font_size='18sp')
+        horarios.add_widget(Label(text="Inicio:", font_size='13sp')); horarios.add_widget(self.txt_inicio)
+        horarios.add_widget(Label(text="Fim:", font_size='13sp')); horarios.add_widget(self.txt_fim)
+        lay.add_widget(horarios)
+        lay.add_widget(Label(text="Permissoes:", bold=True, size_hint_y=0.06, font_size='13sp'))
+        self.add_permissao(lay, "Desativar Internet fora do horario", "internet")
+        self.add_permissao(lay, "Bloquear tela no horario de dormir", "bloqueio_tela")
+        self.add_permissao(lay, "Bloquear sites porno", "bloquear_porno")
+        self.add_permissao(lay, "Proteger desinstalacao", "proteger_desinstalar")
+        btn_salvar = Button(text="SALVAR CONFIGURACAO", background_color=(0.15,0.6,0.15,1), size_hint_y=0.13, bold=True)
+        btn_salvar.bind(on_release=self.salvar); lay.add_widget(btn_salvar)
+        self.add_widget(lay); self.atualizar_status_admin()
+        Clock.schedule_once(lambda dt: self.pedir_admin_automatico(), 1)
+
+    def pedir_admin_automatico(self):
+        if self.config.get("proteger_desinstalar", True) and not is_admin_ativo():
+            pedir_admin()
+            Clock.schedule_once(lambda dt: self.atualizar_status_admin(), 2)
+
+    def on_enter(self):
+        self.config = carregar_config()
+        self.txt_inicio.text = self.config["inicio"]; self.txt_fim.text = self.config["fim"]
+        for chave, chk in self.checks.items():
+            chk.active = self.config.get(chave, False)
+        self.atualizar_status_admin()
+
+    def atualizar_status_admin(self):
+        if is_admin_ativo():
+            self.lbl_admin.text = "Protecao ativa"; self.lbl_admin.color = (0.2,0.9,0.2,1)
+        else:
+            self.lbl_admin.text = "Protecao inativa - ative para proteger"; self.lbl_admin.color = (1,0.5,0,1)
+
+    def pedir_senha_para_desativar(self, chk_ref=None):
+        box = BoxLayout(orientation='vertical', padding=20, spacing=10)
+        box.add_widget(Label(text="Digite a senha:"))
+        campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
+        box.add_widget(campo); box.add_widget(lbl)
+        btn = Button(text="Desativar"); box.add_widget(btn)
+        popup = Popup(title="Senha", content=box, size_hint=(0.85, 0.5))
+        def confirmar(*a):
+            if tentar_remover_admin_com_senha(campo.text, lambda: None):
+                popup.dismiss(); self.atualizar_status_admin()
+            else:
+                lbl.text = "Senha incorreta!"
+                if chk_ref: chk_ref.active = True
+        btn.bind(on_release=confirmar); popup.open()
+
+    def add_permissao(self, lay, titulo, chave):
+        box = BoxLayout(size_hint_y=0.11)
+        chk = CheckBox(active=self.config.get(chave, False), size_hint_x=0.12)
+        def ao_mudar(inst, val):
+            self.config[chave] = val
+            if chave == "proteger_desinstalar" and not val:
+                self.pedir_senha_para_desativar(chk)
+            if chave == "proteger_desinstalar" and val:
+                pedir_admin()
+        chk.bind(active=ao_mudar)
+        self.checks[chave] = chk
+        lbl = Label(text=titulo, halign='left', valign='middle', font_size='12sp', text_size=(Window.width*0.75, None), size_hint_x=0.88)
+        box.add_widget(chk); box.add_widget(lbl); lay.add_widget(box)
+
+    def salvar(self, *a):
+        self.config["inicio"] = self.txt_inicio.text.strip(); self.config["fim"] = self.txt_fim.text.strip()
+        salvar_config(self.config)
+        self.manager.liberado_por_senha_ate = None
+        self.manager.verificar_horario(forcar=True)
 
 class TelaSleep(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
+        self.evento_travamento = None
         lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
-        lay.add_widget(Label(text="Horario de descanso", font_size='26sp', bold=True, size_hint_y=0.3))
-        lay.add_widget(Label(text="DISPOSITIVO BLOQUEADO", font_size='18sp', color=(1,0.2,0.2,1), bold=True, size_hint_y=0.1))
-        lay.add_widget(Label(text="Digite a senha:", size_hint_y=0.1))
-        self.campo = TextInput(hint_text="", password=True, multiline=False, size_hint_y=0.12, font_size='20sp')
-        self.campo.bind(on_text_validate=self.checar)
-        lay.add_widget(self.campo)
-        self.lbl_erro = Label(text="", color=(1,0.3,0.3,1), size_hint_y=0.06)
-        lay.add_widget(self.lbl_erro)
+        lay.add_widget(Label(text="Telefone em horario de dormir", font_size='22sp', bold=True, size_hint_y=0.3))
+        lay.add_widget(Label(text="DISPOSITIVO BLOQUEADO", font_size='16sp', color=(1,0.2,0.2,1), bold=True, size_hint_y=0.08))
+        self.campo_senha = TextInput(hint_text="Digite a senha...", password=True, multiline=False, size_hint_y=0.11, font_size='18sp')
+        self.campo_senha.bind(on_text_validate=self.checar_senha); lay.add_widget(self.campo_senha)
+        self.lbl_erro = Label(text="", color=(1,0.3,0.3,1), size_hint_y=0.06); lay.add_widget(self.lbl_erro)
         btn = Button(text="Desbloquear", size_hint_y=0.13, background_color=(0.2,0.5,0.8,1), bold=True)
-        btn.bind(on_release=self.checar)
-        lay.add_widget(btn)
+        btn.bind(on_release=self.checar_senha); lay.add_widget(btn)
         self.add_widget(lay)
-    def on_enter(self):
-        self.campo.text = ""; self.lbl_erro.text = ""
-        Clock.schedule_once(lambda dt: setattr(self.campo, 'focus', True), 0.3)
-    def checar(self, *a):
-        if self.campo.text.strip() == SENHA:
-            mins = int(carregar_config().get("bloqueio_tempo", "15"))
-            with open(ARQUIVO_LIBERACAO, "w") as f: f.write(str(time.time() + mins*60))
-            self.manager.current = 'principal'
-        else:
-            self.lbl_erro.text = "Senha incorreta"
-            self.campo.text = ""
 
-class TelaPrincipal(Screen):
+    def on_enter(self):
+        cfg = carregar_config()
+        if cfg.get("internet"): set_internet(False)
+        if self.evento_travamento: self.evento_travamento.cancel()
+        self.evento_travamento = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.5)
+        self.campo_senha.text = ""; self.lbl_erro.text = ""
+        Clock.schedule_once(lambda dt: setattr(self.campo_senha, 'focus', True), 0.3)
+
+    def on_leave(self):
+        if self.evento_travamento: self.evento_travamento.cancel()
+
+    def checar_senha(self, *a):
+        if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
+            self.campo_senha.text = ""; self.lbl_erro.text = ""
+            if self.evento_travamento: self.evento_travamento.cancel()
+            set_internet(True)
+            self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
+            self.manager.current = "config"
+        else:
+            self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
+
+class Gerenciador(ScreenManager):
     def __init__(self, **kw):
         super().__init__(**kw)
-        lay = BoxLayout(orientation='vertical', padding=20, spacing=10)
-        lay.add_widget(Label(text="Corange Software", font_size='22sp', bold=True, size_hint_y=0.08))
-        lay.add_widget(Label(text="Contribua com o Desenvolvedor PIX 51993359782", font_size='13sp', color=(0.2,0.9,0.2,1), bold=True, size_hint_y=0.06))
-        lay.add_widget(Label(text="Bloquear tela no horario de dormir", font_size='17sp', bold=True, size_hint_y=0.08))
-        c = carregar_config()
-        lay.add_widget(Label(text="Inicio (libera):", size_hint_y=0.06))
-        self.inicio = TextInput(text=c["inicio"], multiline=False, size_hint_y=0.08, font_size='18sp', halign='center')
-        lay.add_widget(self.inicio)
-        lay.add_widget(Label(text="Fim (bloqueia):", size_hint_y=0.06))
-        self.fim = TextInput(text=c["fim"], multiline=False, size_hint_y=0.08, font_size='18sp', halign='center')
-        lay.add_widget(self.fim)
-        lay.add_widget(Label(text="Tempo liberado apos senha (min):", size_hint_y=0.06))
-        self.tempo = Spinner(text=c["bloqueio_tempo"], values=('5','10','15','30','60'), size_hint_y=0.08)
-        lay.add_widget(self.tempo)
-        self.lbl_admin = Label(text="Protecao ativa", color=(0.2,0.9,0.2,1), bold=True, size_hint_y=0.06)
-        lay.add_widget(self.lbl_admin)
-        btn_salvar = Button(text="SALVAR CONFIGURACAO", size_hint_y=0.11, background_color=(0.1,0.6,0.2,1), bold=True)
-        btn_salvar.bind(on_release=self.salvar)
-        lay.add_widget(btn_salvar)
-        btn_admin = Button(text="Ativar / Desativar Protecao", size_hint_y=0.1, background_color=(0.8,0.3,0.1,1))
-        btn_admin.bind(on_release=self.trocar_admin)
-        lay.add_widget(btn_admin)
-        self.lbl_status = Label(text="", size_hint_y=0.06)
-        lay.add_widget(self.lbl_status)
-        self.add_widget(lay)
-    def on_enter(self):
-        self.atualizar_admin()
-        # se estiver em horario de bloqueio, vai pra tela de bloqueio
-        if esta_em_horario_bloqueio():
-            Clock.schedule_once(lambda dt: setattr(self.manager, 'current', 'sleep'), 0.2)
-    def atualizar_admin(self):
-        if is_admin_ativo():
-            self.lbl_admin.text = "Protecao ativa"; self.lbl_admin.color = (0.2,0.9,0.2,1)
-        else:
-            self.lbl_admin.text = "Protecao inativa - toque abaixo para ativar"; self.lbl_admin.color = (1,0.5,0,1)
-    def salvar(self, *a):
-        salvar_config({"inicio": self.inicio.text.strip(), "fim": self.fim.text.strip(), "bloqueio_tempo": self.tempo.text})
-        self.lbl_status.text = "Salvo!"
-        if esta_em_horario_bloqueio():
-            self.manager.current = 'sleep'
-        Clock.schedule_once(lambda dt: setattr(self.lbl_status, 'text', ''), 2)
-    def trocar_admin(self, *a):
-        if platform != 'android': return
+        self.add_widget(TelaConfig(name="config")); self.add_widget(TelaSleep(name="sleep"))
+        self.liberado_por_senha_ate = None
+        Window.bind(on_keyboard=self.bloquear_voltar)
+        Clock.schedule_once(lambda dt: self.verificar_horario(), 0.5)
+        Clock.schedule_interval(lambda dt: self.verificar_horario(), 2)
+        Clock.schedule_once(lambda dt: iniciar_servico_segundo_plano(), 2)
+
+    def bloquear_voltar(self, window, key, *args):
+        if key == 27 or key == 82:
+            if self.current == "sleep":
+                voltar_para_frente(); return True
+        return False
+
+    def verificar_horario(self, forcar=False):
+        cfg = carregar_config()
+        if not cfg.get("bloqueio_tela"):
+            if self.current == "sleep": self.current = "config"
+            return
+        if self.liberado_por_senha_ate and datetime.now() < self.liberado_por_senha_ate and not forcar: return
         try:
-            from jnius import autoclass
-            PythonActivity = autoclass('org.kivy.android.PythonActivity')
-            ComponentName = autoclass('android.content.ComponentName')
-            Intent = autoclass('android.content.Intent')
-            DevicePolicyManager = autoclass('android.app.admin.DevicePolicyManager')
-            activity = PythonActivity.mActivity
-            comp = ComponentName(activity, autoclass('org.timeruser.TimerAdminReceiver'))
-            dpm = activity.getSystemService(activity.DEVICE_POLICY_SERVICE)
-            if dpm.isAdminActive(comp):
-                # Para desativar, precisa da senha - abre tela de bloqueio que pede senha
-                # Só desativa se digitar senha na tela de bloqueio
-                self.manager.current = 'sleep'
-                self.lbl_status.text = "Digite a senha para desativar a protecao"
+            agora = datetime.now().strftime("%H:%M")
+            fora_horario = not (cfg["inicio"] <= agora <= cfg["fim"])
+            if fora_horario:
+                if cfg.get("internet"): set_internet(False)
+                if self.current != "sleep": self.current = "sleep"
+                voltar_para_frente()
             else:
-                intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp)
-                intent.putExtra("android.app.extra.ADD_EXPLANATION", "Timer User precisa de protecao para funcionar")
-                activity.startActivity(intent)
-        except Exception as e:
-            self.lbl_status.text = f"Erro: {e}"
-        Clock.schedule_once(lambda dt: self.atualizar_admin(), 1)
+                if cfg.get("internet"): set_internet(True)
+                if self.current == "sleep": self.current = "config"
+        except Exception as e: print(e)
 
-class TimerApp(App):
-    def build(self):
-        sm = ScreenManager()
-        sm.add_widget(TelaPrincipal(name='principal'))
-        sm.add_widget(TelaSleep(name='sleep'))
-        # verifica a cada 2 segundos se entrou em horario de bloqueio
-        Clock.schedule_interval(self.verificar, 2)
-        return sm
-    def verificar(self, dt):
+class TimerUserApp(App):
+    def build(self): return Gerenciador()
+    def on_pause(self):
         try:
-            if self.root.current == 'principal' and esta_em_horario_bloqueio():
-                self.root.current = 'sleep'
+            if self.root.current == "sleep":
+                Clock.schedule_once(lambda dt: voltar_para_frente(), 0.1)
+                return True
+            cfg = carregar_config()
+            agora = datetime.now().strftime("%H:%M")
+            fora = not (cfg["inicio"] <= agora <= cfg["fim"])
+            if fora and cfg.get("bloqueio_tela", True):
+                Clock.schedule_once(lambda dt: voltar_para_frente(), 0.1)
+                return True
         except: pass
-    def on_start(self):
-        if esta_em_horario_bloqueio():
-            self.root.current = 'sleep'
-        # pede admin na primeira vez
-        if platform == 'android' and not is_admin_ativo():
-            Clock.schedule_once(lambda dt: self.root.get_screen('principal').trocar_admin(), 1)
+        return True
+    def on_resume(self):
+        if self.root: self.root.verificar_horario()
 
-if __name__ == '__main__':
-    TimerApp().run()
+if __name__ == "__main__":
+    TimerUserApp().run()
