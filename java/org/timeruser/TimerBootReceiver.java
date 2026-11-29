@@ -14,6 +14,7 @@ public class TimerBootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
             "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
 
+            // 1 - Liga o serviço em segundo plano (o que você já tinha)
             Intent serviceIntent = new Intent(context, PythonService.class);
             serviceIntent.putExtra("androidPrivate", context.getPackageName());
             serviceIntent.putExtra("androidArgument", context.getFilesDir().getAbsolutePath());
@@ -26,9 +27,15 @@ public class TimerBootReceiver extends BroadcastReceiver {
             try {
                 context.startForegroundService(serviceIntent);
             } catch (Exception e) {
-                // Se o Android bloquear, tenta como serviço normal
                 try { context.startService(serviceIntent); } catch (Exception ignored) {}
             }
+
+            // 2 - ABRE A TELA DO APP - ISSO QUE FALTAVA
+            try {
+                Intent activityIntent = new Intent(context, org.kivy.android.PythonActivity.class);
+                activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                context.startActivity(activityIntent);
+            } catch (Exception ignored) {}
         }
     }
 }
