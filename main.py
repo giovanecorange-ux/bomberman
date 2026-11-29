@@ -16,8 +16,7 @@ def get_arq():
         app = App.get_running_app()
         if app and app.user_data_dir:
             return os.path.join(app.user_data_dir, "timeruser_config.json")
-    except:
-        pass
+    except: pass
     return "timeruser_config.json"
 
 ARQ = get_arq()
@@ -36,10 +35,8 @@ except:
     ANDROID = False
 
 def salvar_config(d):
-    try:
-        os.makedirs(os.path.dirname(ARQ), exist_ok=True)
-    except:
-        pass
+    try: os.makedirs(os.path.dirname(ARQ), exist_ok=True)
+    except: pass
     with open(ARQ, "w") as f: json.dump(d, f)
 
 def carregar_config():
@@ -50,19 +47,16 @@ def carregar_config():
     return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"proteger_desinstalar": True, "setup_concluido": False}
 
 def is_fora_horario(inicio, fim, agora):
-    if inicio <= fim:
-        return not (inicio <= agora <= fim)
-    else:
-        return not (agora >= inicio or agora <= fim)
+    if inicio <= fim: return not (inicio <= agora <= fim)
+    else: return not (agora >= inicio or agora <= fim)
 
 def is_overlay_ativo():
-    if not ANDROID: return False
-    try:
-        return Settings.canDrawOverlays(PythonActivity.mActivity)
+    if not ANDROID: return True
+    try: return Settings.canDrawOverlays(PythonActivity.mActivity)
     except: return False
 
 def is_bateria_ok():
-    if not ANDROID: return False
+    if not ANDROID: return True
     try:
         pm = PythonActivity.mActivity.getSystemService(Context.POWER_SERVICE)
         return pm.isIgnoringBatteryOptimizations(PythonActivity.mActivity.getPackageName())
@@ -89,16 +83,19 @@ def set_internet(ativar):
 
 def get_comp_admin():
     if not ANDROID: return None
-    activity = PythonActivity.mActivity
-    ComponentName = autoclass('android.content.ComponentName')
-    pkg = activity.getPackageName()
-    return ComponentName(pkg, pkg + ".TimerAdminReceiver")
+    try:
+        activity = PythonActivity.mActivity
+        ComponentName = autoclass('android.content.ComponentName')
+        pkg = activity.getPackageName()
+        return ComponentName(pkg, pkg + ".TimerAdminReceiver")
+    except: return None
 
 def pedir_admin():
     if not ANDROID: return False
     try:
         activity = PythonActivity.mActivity
         comp = get_comp_admin()
+        if not comp: return False
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         if not dpm.isAdminActive(comp):
             intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
@@ -112,9 +109,9 @@ def pedir_admin():
 def is_admin_ativo():
     if not ANDROID: return False
     try:
-        activity = PythonActivity.mActivity
         comp = get_comp_admin()
-        dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
+        if not comp: return False
+        dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         return dpm.isAdminActive(comp)
     except: return False
 
@@ -123,12 +120,10 @@ def remover_admin():
     try:
         comp = get_comp_admin()
         dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
-        if dpm.isAdminActive(comp):
+        if comp and dpm.isAdminActive(comp):
             dpm.removeActiveAdmin(comp)
         return True
-    except Exception as e:
-        print(f"Erro remover admin: {e}")
-        return False
+    except: return False
 
 def voltar_para_frente():
     if not ANDROID: return
@@ -144,14 +139,14 @@ class TelaSetup(Screen):
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.05))
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
         lay.add_widget(Label(text="2 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
-        self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.18)
+        self.lbl1 = Label(text="PASSO 1 - Travar tela\nStatus: NAO PERMITIDO", size_hint_y=0.18)
         btn1 = Button(text="PASSO 1 - Permitir sobre outros apps", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
         btn1.bind(on_release=lambda x: abrir_overlay())
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
-        self.btn_admin = Button(text="PASSO 1B - Ativar Anti-desinstalar (Admin)", background_color=(0.8,0.5,0.1,1), size_hint_y=0.14)
+        self.btn_admin = Button(text="PASSO 1B - Ativar Anti-desinstalar (Opcional)", background_color=(0.8,0.5,0.1,1), size_hint_y=0.10)
         self.btn_admin.bind(on_release=lambda x: pedir_admin())
         lay.add_widget(self.btn_admin)
-        self.lbl2 = Label(text="PASSO 2 - Bateria\nStatus: NÃO OTIMIZADO", size_hint_y=0.18)
+        self.lbl2 = Label(text="PASSO 2 - Bateria\nStatus: NAO OTIMIZADO", size_hint_y=0.18)
         btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
         btn2.bind(on_release=lambda x: abrir_bateria())
         lay.add_widget(self.lbl2); lay.add_widget(btn2)
@@ -162,19 +157,18 @@ class TelaSetup(Screen):
         Clock.schedule_interval(lambda dt: self.verificar(), 1)
 
     def verificar(self):
-        if self.manager and self.manager.current != "setup":
-            return
+        if self.manager and self.manager.current != "setup": return
         ok_overlay = is_overlay_ativo()
         ok_admin = is_admin_ativo()
-        ok1 = ok_overlay and ok_admin
         ok2 = is_bateria_ok()
-        self.lbl1.text = f"PASSO 1 - Anti-desinstalar\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'FALTA'}\nStatus: {'PERMITIDO' if ok1 else 'NAO PERMITIDO'}"
-        self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
+        # CORREÇÃO 1: SO EXIGE OVERLAY + BATERIA, ADMIN É OPCIONAL
+        ok_obrigatorio = ok_overlay and ok2
+        self.lbl1.text = f"PASSO 1 - Travar tela\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'OPCIONAL'}\nStatus: {'PERMITIDO' if ok_overlay else 'NAO PERMITIDO'}"
+        self.lbl1.color = (0.2,0.9,0.2,1) if ok_overlay else (1,0.3,0.3,1)
         self.lbl2.text = f"PASSO 2 - Bateria\nStatus: {'OTIMIZADO' if ok2 else 'NAO OTIMIZADO'}"
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
-        self.btn_concluir.disabled = not (ok1 and ok2)
-        if ok1 and ok2:
-            self.btn_concluir.text = "TUDO PRONTO - CONCLUIR"
+        self.btn_concluir.disabled = not ok_obrigatorio
+        if ok_obrigatorio: self.btn_concluir.text = "TUDO PRONTO - CONCLUIR"
 
     def concluir(self, *a):
         cfg = carregar_config()
@@ -187,6 +181,7 @@ class TelaConfig(Screen):
         super().__init__(**kw)
         self.config = carregar_config()
         self.checks = {}
+        self.ja_autenticado = False
         lay = BoxLayout(orientation='vertical', padding=20, spacing=10)
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.04))
         lay.add_widget(Label(text="PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=0.04))
@@ -216,21 +211,35 @@ class TelaConfig(Screen):
 
     def on_enter(self):
         if not carregar_config().get("setup_concluido", False):
-            self.manager.current = "setup"
+            self.manager.current = "setup"; return
+        # CORREÇÃO 3: Pede senha do pai para abrir o menu
+        if not self.ja_autenticado:
+            box = BoxLayout(orientation='vertical', padding=20, spacing=10)
+            box.add_widget(Label(text="Digite a senha dos pais para\nabrir as configurações:"))
+            campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
+            box.add_widget(campo); box.add_widget(lbl)
+            btn = Button(text="Entrar"); box.add_widget(btn)
+            popup = Popup(title="Senha dos pais", content=box, size_hint=(0.85, 0.5), auto_dismiss=False)
+            def confirmar(*a):
+                if campo.text.strip().lower() == SENHA_MESTRE:
+                    popup.dismiss()
+                    self.ja_autenticado = True
+                    self.config = carregar_config()
+                    self.txt_inicio.text = self.config["inicio"]; self.txt_fim.text = self.config["fim"]
+                    for chave, chk in self.checks.items(): chk.active = self.config.get(chave, False)
+                    self.atualizar_status_admin()
+                else:
+                    lbl.text = "Senha incorreta!"; campo.text = ""
+            btn.bind(on_release=confirmar); popup.open()
             return
         self.config = carregar_config()
         self.txt_inicio.text = self.config["inicio"]; self.txt_fim.text = self.config["fim"]
-        for chave, chk in self.checks.items():
-            chk.active = self.config.get(chave, False)
+        for chave, chk in self.checks.items(): chk.active = self.config.get(chave, False)
         self.atualizar_status_admin()
-        if self.config.get("proteger_desinstalar") and not is_admin_ativo():
-            pedir_admin()
 
     def atualizar_status_admin(self):
-        if is_admin_ativo():
-            self.lbl_admin.text = "Protecao anti-desinstalar: ATIVA"; self.lbl_admin.color = (0.2,0.9,0.2,1)
-        else:
-            self.lbl_admin.text = "Protecao anti-desinstalar: INATIVA - ative!"; self.lbl_admin.color = (1,0.5,0,1)
+        if is_admin_ativo(): self.lbl_admin.text = "Protecao anti-desinstalar: ATIVA"; self.lbl_admin.color = (0.2,0.9,0.2,1)
+        else: self.lbl_admin.text = "Protecao: OPCIONAL - Ative se quiser"; self.lbl_admin.color = (0.8,0.8,0.8,1)
 
     def pedir_senha_para_desativar(self, chk_ref=None):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
@@ -241,41 +250,31 @@ class TelaConfig(Screen):
         popup = Popup(title="Senha dos pais", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
-                popup.dismiss()
-                remover_admin()
-                self.atualizar_status_admin()
-                if chk_ref:
-                    chk_ref.active = False
+                popup.dismiss(); remover_admin(); self.atualizar_status_admin()
+                if chk_ref: chk_ref.active = False
             else:
                 lbl.text = "Senha incorreta!"
-                if chk_ref:
-                    Clock.schedule_once(lambda dt: setattr(chk_ref, 'active', True), 0.1)
+                if chk_ref: Clock.schedule_once(lambda dt: setattr(chk_ref, 'active', True), 0.1)
         btn.bind(on_release=confirmar); popup.open()
 
     def liberar_desinstalacao(self, *a):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
         box.add_widget(Label(text="Digite a senha dos pais para\nliberar a desinstalação:"))
-        campo = TextInput(password=True, multiline=False)
-        lbl = Label(text="", color=(1,0,0,1))
+        campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo); box.add_widget(lbl)
         btn = Button(text="Liberar agora"); box.add_widget(btn)
         popup = Popup(title="Liberar desinstalação", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
-                popup.dismiss()
-                remover_admin()
+                popup.dismiss(); remover_admin()
                 self.config["proteger_desinstalar"] = False
                 self.config["bloqueio_tela"] = False
                 salvar_config(self.config)
-                if "proteger_desinstalar" in self.checks:
-                    self.checks["proteger_desinstalar"].active = False
-                if "bloqueio_tela" in self.checks:
-                    self.checks["bloqueio_tela"].active = False
+                if "proteger_desinstalar" in self.checks: self.checks["proteger_desinstalar"].active = False
+                if "bloqueio_tela" in self.checks: self.checks["bloqueio_tela"].active = False
                 self.atualizar_status_admin()
-                ok = Popup(title="Liberado!", content=Label(text="Agora pode desinstalar segurando o ícone."), size_hint=(0.85, 0.4))
-                ok.open()
-            else:
-                lbl.text = "Senha incorreta!"
+                Popup(title="Liberado!", content=Label(text="Agora pode desinstalar segurando o ícone."), size_hint=(0.85, 0.4)).open()
+            else: lbl.text = "Senha incorreta!"
         btn.bind(on_release=confirmar); popup.open()
 
     def add_permissao(self, lay, titulo, chave):
@@ -283,10 +282,8 @@ class TelaConfig(Screen):
         chk = CheckBox(active=self.config.get(chave, False), size_hint_x=0.12)
         def ao_mudar(inst, val):
             self.config[chave] = val
-            if chave == "proteger_desinstalar" and not val:
-                self.pedir_senha_para_desativar(chk)
-            if chave == "proteger_desinstalar" and val:
-                pedir_admin()
+            if chave == "proteger_desinstalar" and not val: self.pedir_senha_para_desativar(chk)
+            if chave == "proteger_desinstalar" and val: pedir_admin()
         chk.bind(active=ao_mudar)
         self.checks[chave] = chk
         lbl = Label(text=titulo, halign='left', valign='middle', font_size='12sp', text_size=(Window.width*0.75, None), size_hint_x=0.88)
@@ -295,6 +292,8 @@ class TelaConfig(Screen):
     def salvar(self, *a):
         self.config["inicio"] = self.txt_inicio.text.strip(); self.config["fim"] = self.txt_fim.text.strip()
         salvar_config(self.config)
+        # Quando o pai salva, reseta a autenticação pra pedir de novo na próxima vez
+        self.ja_autenticado = True
         self.manager.verificar_horario(forcar=False)
 
 class TelaSleep(Screen):
@@ -335,7 +334,18 @@ class TelaSleep(Screen):
             self.campo_senha.text = ""; self.lbl_erro.text = ""
             if self.evento_travamento: self.evento_travamento.cancel()
             set_internet(True)
-            self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
+            # CORREÇÃO 2: Pai libera até o horário de INICIO, não 15 min
+            try:
+                cfg = carregar_config()
+                h, m = map(int, cfg["inicio"].split(":"))
+                agora = datetime.now()
+                liberar_ate = agora.replace(hour=h, minute=m, second=0, microsecond=0)
+                if liberar_ate <= agora:
+                    liberar_ate += timedelta(days=1)
+                self.manager.liberado_por_senha_ate = liberar_ate
+                print(f"Pai liberou até {liberar_ate}")
+            except:
+                self.manager.liberado_por_senha_ate = datetime.now() + timedelta(hours=8)
             self.manager.current = "config"
         else:
             self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
@@ -354,16 +364,13 @@ class Gerenciador(ScreenManager):
 
     def bloquear_voltar(self, window, key, *args):
         if key == 27 or key == 82:
-            if self.current == "sleep":
-                voltar_para_frente(); return True
-            if self.current == "setup":
-                return True
+            if self.current == "sleep": voltar_para_frente(); return True
+            if self.current == "setup": return True
         return False
 
     def verificar_horario(self, forcar=False):
         cfg = carregar_config()
-        if not cfg.get("setup_concluido", False):
-            return
+        if not cfg.get("setup_concluido", False): return
         if not cfg.get("bloqueio_tela"):
             if self.current == "sleep": self.current = "config"
             return
@@ -382,15 +389,6 @@ class Gerenciador(ScreenManager):
 
 class TimerUserApp(App):
     def build(self): return Gerenciador()
-    def on_start(self):
-        if ANDROID:
-            try:
-                from jnius import autoclass
-                PythonService = autoclass('org.kivy.android.PythonService')
-                service = PythonService.mService
-                print(f"TimerUser: service rodando? {service is not None}")
-            except Exception as e:
-                print(f"TimerUser: erro ao checar servico: {e}")
     def on_pause(self):
         try:
             if self.root.current == "sleep":
