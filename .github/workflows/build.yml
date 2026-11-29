@@ -40,12 +40,14 @@ jobs:
           test -f templates/res/xml/device_admin.xml && echo "device_admin OK" || echo "FALTA device_admin.xml"
           test -f templates/res/values/strings.xml && echo "strings OK" || echo "FALTA strings.xml"
           test -f templates/AndroidManifest.xml && echo "manifest OK" || echo "FALTA AndroidManifest.xml"
+          ls -R service/ || echo "PASTA SERVICE NÃO ENCONTRADA!"
+          test -f main.py && echo "main.py OK" || echo "FALTA main.py!"
 
       - name: Build APK
         env:
           P4A_NUM_PROCS: '2'
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
