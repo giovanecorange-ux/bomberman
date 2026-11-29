@@ -7,20 +7,20 @@ import android.widget.Toast;
 
 public class TimerAdminReceiver extends DeviceAdminReceiver {
     @Override
-    public void onEnabled(Context context, Intent intent) {
-        super.onEnabled(context, intent);
-        Toast.makeText(context, "Protecao ativada", Toast.LENGTH_SHORT).show();
+    public CharSequence onDisableRequested(Context context, Intent intent) {
+        // Essa mensagem aparece quando o usuario tenta desativar o admin pra desinstalar
+        return "Timer User esta protegendo seu celular. Para desinstalar, abra o app e digite a senha piramide em: Proteger desinstalacao";
     }
 
     @Override
     public void onDisabled(Context context, Intent intent) {
+        Toast.makeText(context, "Protecao Timer User desativada", Toast.LENGTH_LONG).show();
         super.onDisabled(context, intent);
-        Toast.makeText(context, "Protecao desativada", Toast.LENGTH_SHORT).show();
     }
 
     @Override
-    public CharSequence onDisableRequested(Context context, Intent intent) {
-        // CORRIGIDO: sem mostrar a senha
-        return "Para desativar a protecao, abra o Timer User e use a opcao Desativar Protecao na tela de configuracao.";
+    public void onEnabled(Context context, Intent intent) {
+        Toast.makeText(context, "Protecao Timer User ativada", Toast.LENGTH_LONG).show();
+        super.onEnabled(context, intent);
     }
 }
