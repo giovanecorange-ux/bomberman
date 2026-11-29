@@ -13,7 +13,6 @@ from datetime import datetime, timedelta
 
 def get_arq():
     try:
-        from kivy.app import App
         app = App.get_running_app()
         if app and app.user_data_dir:
             return os.path.join(app.user_data_dir, "timeruser_config.json")
@@ -89,7 +88,7 @@ def set_internet(ativar):
     except: pass
 
 def get_comp_admin():
-    # CORRIGIDO: usa o pacote real, nao fixo
+    if not ANDROID: return None
     activity = PythonActivity.mActivity
     ComponentName = autoclass('android.content.ComponentName')
     pkg = activity.getPackageName()
@@ -104,8 +103,7 @@ def pedir_admin():
         if not dpm.isAdminActive(comp):
             intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
             intent.putExtra("android.app.extra.DEVICE_ADMIN", comp)
-            # CORRIGIDO: sem mostrar a senha piramide aqui
-            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Protecao contra desinstalacao. Para desativar, abra o app Corange e digite a senha dos pais.")
+            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Protecao contra desinstalacao. Para desativar, abra o app e digite a senha dos pais.")
             activity.startActivity(intent)
             return False
         return True
@@ -119,6 +117,18 @@ def is_admin_ativo():
         dpm = activity.getSystemService(Context.DEVICE_POLICY_SERVICE)
         return dpm.isAdminActive(comp)
     except: return False
+
+def remover_admin():
+    if not ANDROID: return True
+    try:
+        comp = get_comp_admin()
+        dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
+        if dpm.isAdminActive(comp):
+            dpm.removeActiveAdmin(comp)
+        return True
+    except Exception as e:
+        print(f"Erro remover admin: {e}")
+        return False
 
 def voltar_para_frente():
     if not ANDROID: return
@@ -135,7 +145,6 @@ class TelaSetup(Screen):
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
         lay.add_widget(Label(text="2 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
         self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.18)
-        # CORRIGIDO: Passo 1 agora é só Overlay, Admin é separado
         btn1 = Button(text="PASSO 1 - Permitir sobre outros apps", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
         btn1.bind(on_release=lambda x: abrir_overlay())
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
@@ -153,17 +162,19 @@ class TelaSetup(Screen):
         Clock.schedule_interval(lambda dt: self.verificar(), 1)
 
     def verificar(self):
+        if self.manager and self.manager.current != "setup":
+            return
         ok_overlay = is_overlay_ativo()
         ok_admin = is_admin_ativo()
         ok1 = ok_overlay and ok_admin
         ok2 = is_bateria_ok()
-        self.lbl1.text = f"PASSO 1 - Anti-desinstalar\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'FALTA'}\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
+        self.lbl1.text = f"PASSO 1 - Anti-desinstalar\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'FALTA'}\nStatus: {'PERMITIDO' if ok1 else 'NAO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
-        self.lbl2.text = f"PASSO 2 - Bateria\nStatus: {'✅ OTIMIZADO' if ok2 else '❌ NÃO OTIMIZADO'}"
+        self.lbl2.text = f"PASSO 2 - Bateria\nStatus: {'OTIMIZADO' if ok2 else 'NAO OTIMIZADO'}"
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
         self.btn_concluir.disabled = not (ok1 and ok2)
         if ok1 and ok2:
-            self.btn_concluir.text = "TUDO PRONTO ✅ CONCLUIR"
+            self.btn_concluir.text = "TUDO PRONTO - CONCLUIR"
 
     def concluir(self, *a):
         cfg = carregar_config()
@@ -198,6 +209,9 @@ class TelaConfig(Screen):
         btn_setup = Button(text="Rever Configuração de 2 Passos", size_hint_y=0.08)
         btn_setup.bind(on_release=lambda x: setattr(self.manager, 'current', 'setup'))
         lay.add_widget(btn_setup)
+        btn_liberar = Button(text="LIBERAR DESINSTALAÇÃO", background_color=(0.8,0.1,0.1,1), size_hint_y=0.13, bold=True)
+        btn_liberar.bind(on_release=self.liberar_desinstalacao)
+        lay.add_widget(btn_liberar)
         self.add_widget(lay); self.atualizar_status_admin()
 
     def on_enter(self):
@@ -214,7 +228,7 @@ class TelaConfig(Screen):
 
     def atualizar_status_admin(self):
         if is_admin_ativo():
-            self.lbl_admin.text = "Protecao anti-desinstalar: ATIVA (senha piramide)"; self.lbl_admin.color = (0.2,0.9,0.2,1)
+            self.lbl_admin.text = "Protecao anti-desinstalar: ATIVA"; self.lbl_admin.color = (0.2,0.9,0.2,1)
         else:
             self.lbl_admin.text = "Protecao anti-desinstalar: INATIVA - ative!"; self.lbl_admin.color = (1,0.5,0,1)
 
@@ -228,20 +242,40 @@ class TelaConfig(Screen):
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
                 popup.dismiss()
-                if not ANDROID: return
-                try:
-                    comp = get_comp_admin()
-                    dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
-                    dpm.removeActiveAdmin(comp)
-                    self.atualizar_status_admin()
-                    if chk_ref:
-                        chk_ref.active = False
-                except Exception as e:
-                    lbl.text = f"Erro: {e}"
+                remover_admin()
+                self.atualizar_status_admin()
+                if chk_ref:
+                    chk_ref.active = False
             else:
                 lbl.text = "Senha incorreta!"
                 if chk_ref:
                     Clock.schedule_once(lambda dt: setattr(chk_ref, 'active', True), 0.1)
+        btn.bind(on_release=confirmar); popup.open()
+
+    def liberar_desinstalacao(self, *a):
+        box = BoxLayout(orientation='vertical', padding=20, spacing=10)
+        box.add_widget(Label(text="Digite a senha dos pais para\nliberar a desinstalação:"))
+        campo = TextInput(password=True, multiline=False)
+        lbl = Label(text="", color=(1,0,0,1))
+        box.add_widget(campo); box.add_widget(lbl)
+        btn = Button(text="Liberar agora"); box.add_widget(btn)
+        popup = Popup(title="Liberar desinstalação", content=box, size_hint=(0.85, 0.5))
+        def confirmar(*a):
+            if campo.text.strip().lower() == SENHA_MESTRE:
+                popup.dismiss()
+                remover_admin()
+                self.config["proteger_desinstalar"] = False
+                self.config["bloqueio_tela"] = False
+                salvar_config(self.config)
+                if "proteger_desinstalar" in self.checks:
+                    self.checks["proteger_desinstalar"].active = False
+                if "bloqueio_tela" in self.checks:
+                    self.checks["bloqueio_tela"].active = False
+                self.atualizar_status_admin()
+                ok = Popup(title="Liberado!", content=Label(text="Agora pode desinstalar segurando o ícone."), size_hint=(0.85, 0.4))
+                ok.open()
+            else:
+                lbl.text = "Senha incorreta!"
         btn.bind(on_release=confirmar); popup.open()
 
     def add_permissao(self, lay, titulo, chave):
@@ -280,7 +314,6 @@ class TelaSleep(Screen):
     def on_enter(self):
         cfg = carregar_config()
         if cfg.get("internet"): set_internet(False)
-        # CORRIGIDO: tela cheia imersiva, esconde barra
         try:
             from jnius import autoclass
             View = autoclass("android.view.View")
