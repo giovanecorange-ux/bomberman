@@ -132,6 +132,16 @@ def voltar_para_frente():
         activity.moveTaskToFront(activity.getTaskId(), 0)
     except: pass
 
+def esconder_botoes():
+    if not ANDROID: return
+    try:
+        View = autoclass("android.view.View")
+        activity = PythonActivity.mActivity
+        decor = activity.getWindow().getDecorView()
+        flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+        decor.setSystemUiVisibility(flags)
+    except: pass
+
 class TelaSetup(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -161,7 +171,6 @@ class TelaSetup(Screen):
         ok_overlay = is_overlay_ativo()
         ok_admin = is_admin_ativo()
         ok2 = is_bateria_ok()
-        # CORREÇÃO 1: SO EXIGE OVERLAY + BATERIA, ADMIN É OPCIONAL
         ok_obrigatorio = ok_overlay and ok2
         self.lbl1.text = f"PASSO 1 - Travar tela\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'OPCIONAL'}\nStatus: {'PERMITIDO' if ok_overlay else 'NAO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok_overlay else (1,0.3,0.3,1)
@@ -198,7 +207,7 @@ class TelaConfig(Screen):
         lay.add_widget(Label(text="Permissoes:", bold=True, size_hint_y=0.06, font_size='13sp'))
         self.add_permissao(lay, "Desativar Internet fora do horario", "internet")
         self.add_permissao(lay, "Bloquear tela no horario de dormir", "bloqueio_tela")
-        self.add_permissao(lay, "Proteger desinstalacao - pedir senha piramide", "proteger_desinstalar")
+        self.add_permissao(lay, "Proteger desinstalacao - pedir senha", "proteger_desinstalar")
         btn_salvar = Button(text="SALVAR CONFIGURACAO", background_color=(0.15,0.6,0.15,1), size_hint_y=0.13, bold=True)
         btn_salvar.bind(on_release=self.salvar); lay.add_widget(btn_salvar)
         btn_setup = Button(text="Rever Configuração de 2 Passos", size_hint_y=0.08)
@@ -212,7 +221,6 @@ class TelaConfig(Screen):
     def on_enter(self):
         if not carregar_config().get("setup_concluido", False):
             self.manager.current = "setup"; return
-        # CORREÇÃO 3: Pede senha do pai para abrir o menu
         if not self.ja_autenticado:
             box = BoxLayout(orientation='vertical', padding=20, spacing=10)
             box.add_widget(Label(text="Digite a senha dos pais para\nabrir as configurações:"))
@@ -292,7 +300,6 @@ class TelaConfig(Screen):
     def salvar(self, *a):
         self.config["inicio"] = self.txt_inicio.text.strip(); self.config["fim"] = self.txt_fim.text.strip()
         salvar_config(self.config)
-        # Quando o pai salva, reseta a autenticação pra pedir de novo na próxima vez
         self.ja_autenticado = True
         self.manager.verificar_horario(forcar=False)
 
@@ -300,41 +307,68 @@ class TelaSleep(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.evento_travamento = None
-        lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
-        lay.add_widget(Label(text="Telefone em horario de dormir", font_size='22sp', bold=True, size_hint_y=0.3))
-        lay.add_widget(Label(text="DISPOSITIVO BLOQUEADO", font_size='16sp', color=(1,0.2,0.2,1), bold=True, size_hint_y=0.08))
-        self.campo_senha = TextInput(hint_text="Digite piramide...", password=True, multiline=False, size_hint_y=0.11, font_size='18sp')
-        self.campo_senha.bind(on_text_validate=self.checar_senha); lay.add_widget(self.campo_senha)
-        self.lbl_erro = Label(text="", color=(1,0.3,0.3,1), size_hint_y=0.06); lay.add_widget(self.lbl_erro)
-        btn = Button(text="Desbloquear com piramide", size_hint_y=0.13, background_color=(0.2,0.5,0.8,1), bold=True)
-        btn.bind(on_release=self.checar_senha); lay.add_widget(btn)
-        self.add_widget(lay)
+        self.evento_contagem = None
+        self.tempo_restante = 300
+        self.lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
+        self.lbl_titulo = Label(text="Hora de dormir!", font_size='26sp', bold=True, size_hint_y=0.25)
+        self.lbl_msg = Label(text="Vai dormir.\nO celular vai desligar em 5:00", font_size='18sp', size_hint_y=0.25)
+        self.lbl_bloqueado = Label(text="DISPOSITIVO BLOQUEADO", font_size='16sp', color=(1,0.2,0.2,1), bold=True, size_hint_y=0.08)
+        self.campo_senha = TextInput(hint_text="Senha do responsável", password=True, multiline=False, size_hint_y=0.11, font_size='18sp')
+        self.campo_senha.bind(on_text_validate=self.checar_senha)
+        self.lbl_erro = Label(text="", color=(1,0.3,0.3,1), size_hint_y=0.06)
+        self.btn = Button(text="Desbloquear", size_hint_y=0.13, background_color=(0.2,0.5,0.8,1), bold=True)
+        self.btn.bind(on_release=self.checar_senha)
+        self.lay.add_widget(self.lbl_titulo); self.lay.add_widget(self.lbl_msg)
+        self.lay.add_widget(self.lbl_bloqueado); self.lay.add_widget(self.campo_senha)
+        self.lay.add_widget(self.lbl_erro); self.lay.add_widget(self.btn)
+        self.add_widget(self.lay)
 
     def on_enter(self):
         cfg = carregar_config()
         if cfg.get("internet"): set_internet(False)
-        try:
-            from jnius import autoclass
-            View = autoclass("android.view.View")
-            activity = PythonActivity.mActivity
-            decor = activity.getWindow().getDecorView()
-            flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
-            decor.setSystemUiVisibility(flags)
-        except: pass
+        self.tempo_restante = 300
+        Window.clearcolor = (0.15,0.15,0.15,1)
+        self.lay.opacity = 1
+        self.campo_senha.disabled = False
+        self.btn.disabled = False
+        self.lbl_msg.text = "Vai dormir.\nO celular vai desligar em 5:00\nDigite a senha para continuar"
+        esconder_botoes()
         if self.evento_travamento: self.evento_travamento.cancel()
-        self.evento_travamento = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.2)
+        # Volta pra frente a cada 0.5s e esconde botoes de novo - criança não consegue fechar no quadrado
+        self.evento_travamento = Clock.schedule_interval(lambda dt: (voltar_para_frente(), esconder_botoes()), 0.5)
+        if self.evento_contagem: self.evento_contagem.cancel()
+        self.evento_contagem = Clock.schedule_interval(self.contagem, 1)
         self.campo_senha.text = ""; self.lbl_erro.text = ""
         Clock.schedule_once(lambda dt: setattr(self.campo_senha, 'focus', True), 0.3)
 
+    def contagem(self, dt):
+        self.tempo_restante -= 1
+        m = self.tempo_restante // 60
+        s = self.tempo_restante % 60
+        self.lbl_msg.text = f"Vai dormir.\nDesligando em {m}:{s:02d}\nDigite a senha para continuar"
+        if self.tempo_restante <= 0:
+            if self.evento_contagem: self.evento_contagem.cancel()
+            self.fingir_desligamento()
+            return False
+        return True
+
+    def fingir_desligamento(self):
+        # Fica 5 segundos tudo preto, parece que desligou. SEM mexer no brilho, SEM pedir senha do Android
+        Window.clearcolor = (0,0,0,1)
+        self.lay.opacity = 0
+        # Depois volta sozinha com mais 5 minutos - loop infinito. Se religar, cai aqui de novo
+        Clock.schedule_once(lambda dt: self.on_enter(), 5)
+
     def on_leave(self):
         if self.evento_travamento: self.evento_travamento.cancel()
+        if self.evento_contagem: self.evento_contagem.cancel()
 
     def checar_senha(self, *a):
         if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
             self.campo_senha.text = ""; self.lbl_erro.text = ""
             if self.evento_travamento: self.evento_travamento.cancel()
+            if self.evento_contagem: self.evento_contagem.cancel()
             set_internet(True)
-            # CORREÇÃO 2: Pai libera até o horário de INICIO, não 15 min
             try:
                 cfg = carregar_config()
                 h, m = map(int, cfg["inicio"].split(":"))
@@ -343,7 +377,6 @@ class TelaSleep(Screen):
                 if liberar_ate <= agora:
                     liberar_ate += timedelta(days=1)
                 self.manager.liberado_por_senha_ate = liberar_ate
-                print(f"Pai liberou até {liberar_ate}")
             except:
                 self.manager.liberado_por_senha_ate = datetime.now() + timedelta(hours=8)
             self.manager.current = "config"
