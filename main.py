@@ -265,10 +265,13 @@ class TelaConfig(Screen):
         box.add_widget(chk); box.add_widget(lbl); lay.add_widget(box)
 
     def salvar(self, *a):
+        # CORRIGIDO: Nao zera os 15 minutos ao salvar
+        # Assim voce consegue trocar o horario dentro dos 15 min e ele vale na hora
         self.config["inicio"] = self.txt_inicio.text.strip(); self.config["fim"] = self.txt_fim.text.strip()
         salvar_config(self.config)
-        self.manager.liberado_por_senha_ate = None
-        self.manager.verificar_horario(forcar=True)
+        # Nao limpa liberado_por_senha_ate aqui - mantem a janela de 15 min
+        # Mas ja recalcula: se o novo horario ja permite agora, ele nao vai bloquear mais depois
+        self.manager.verificar_horario(forcar=False)
 
 class TelaSleep(Screen):
     def __init__(self, **kw):
@@ -296,16 +299,13 @@ class TelaSleep(Screen):
         if self.evento_travamento: self.evento_travamento.cancel()
 
     def checar_senha(self, *a):
-        # NOVA REGRA: Digitar piramide desativa o bloqueio por tempo pra sempre
+        # REGRA FINAL: 15 MINUTOS - NAO desmarca o bloqueio
         if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
             self.campo_senha.text = ""; self.lbl_erro.text = ""
             if self.evento_travamento: self.evento_travamento.cancel()
             set_internet(True)
-            cfg = carregar_config()
-            cfg["bloqueio_tela"] = False
-            salvar_config(cfg)
-            print("TimerUser: bloqueio por horario DESATIVADO via senha")
-            self.manager.liberado_por_senha_ate = None
+            # Libera por 15 minutos para trocar o horario
+            self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
             self.manager.current = "config"
         else:
             self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
