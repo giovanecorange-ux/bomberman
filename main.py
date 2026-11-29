@@ -11,8 +11,19 @@ from kivy.core.window import Window
 import json, os
 from datetime import datetime, timedelta
 
-ARQ = "timeruser_config.json"
-SENHA_MESTRE = "piramide"
+# CORRIGIDO: Caminho unico - usa user_data_dir no Android
+def get_arq():
+    try:
+        from kivy.app import App
+        app = App.get_running_app()
+        if app and app.user_data_dir:
+            return os.path.join(app.user_data_dir, "timeruser_config.json")
+    except:
+        pass
+    return "timeruser_config.json"
+
+ARQ = get_arq()
+SENHA_MESTRE = "piramide"  # NAO mostre essa variavel em nenhum titulo de popup
 
 try:
     from jnius import autoclass
@@ -27,6 +38,10 @@ except:
     ANDROID = False
 
 def salvar_config(d):
+    try:
+        os.makedirs(os.path.dirname(ARQ), exist_ok=True)
+    except:
+        pass
     with open(ARQ, "w") as f: json.dump(d, f)
 
 def carregar_config():
@@ -36,7 +51,13 @@ def carregar_config():
         except: pass
     return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"bloquear_porno": True,"proteger_desinstalar": True, "setup_concluido": False}
 
-# ===== NOVO: VERIFICADORES DA TELA DE 3 PASSOS =====
+# CORRIGIDO: Funciona atravessando meia-noite (ex: 23:00 ate 06:00)
+def is_fora_horario(inicio, fim, agora):
+    if inicio <= fim:
+        return not (inicio <= agora <= fim)
+    else:
+        # Atravessa meia-noite: liberado se agora >= inicio OU agora <= fim
+        return not (agora >= inicio or agora <= fim)
 
 def is_overlay_ativo():
     if not ANDROID: return False
@@ -47,7 +68,6 @@ def is_overlay_ativo():
 def is_acessibilidade_ativa():
     if not ANDROID: return False
     try:
-        # Verifica se o serviço de acessibilidade do Timer User está ligado
         content = PythonActivity.mActivity.getContentResolver()
         enabled = Settings.Secure.getString(content, "enabled_accessibility_services")
         return enabled is not None and "timeruser" in enabled.lower()
@@ -77,16 +97,11 @@ def abrir_bateria():
     activity.startActivity(intent)
 
 def set_internet(ativar):
-    # CORRIGIDO: No Android 10+ não dá pra desligar dados via código.
-    # Agora usamos o Device Admin / VPN. Aqui mantemos Wi-Fi com try seguro
     if not ANDROID: return
     try:
         wifi = PythonActivity.mActivity.getSystemService(Context.WIFI_SERVICE)
-        # setWifiEnabled está depreciado mas ainda funciona em alguns aparelhos
         wifi.setWifiEnabled(ativar)
     except: pass
-    # Para dados móveis, a solução real é o serviço VPN de bloqueio (arquivo service/main.py)
-    # que você já tem. Não use setMobileDataEnabled, o Google bloqueou.
 
 def pedir_admin():
     if not ANDROID: return False
@@ -124,7 +139,6 @@ def voltar_para_frente():
         activity.moveTaskToFront(activity.getTaskId(), 0)
     except: pass
 
-# ===== NOVA TELA: SETUP 3 PASSOS OBRIGATÓRIO =====
 class TelaSetup(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -132,25 +146,18 @@ class TelaSetup(Screen):
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.05))
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
         lay.add_widget(Label(text="3 passos obrigatórios - Sem isso o bloqueio pode ser minimizado", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
-
-        # PASSO 1
         self.lbl1 = Label(text="PASSO 1 - Travar tela (Sobrepor)\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
         btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn1.bind(on_release=lambda x: abrir_overlay())
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
-
-        # PASSO 2
         self.lbl2 = Label(text="PASSO 2 - Bloquear sites porno (Acessibilidade)\nStatus: NÃO PERMITIDA", size_hint_y=0.15)
         btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn2.bind(on_release=lambda x: abrir_acessibilidade())
         lay.add_widget(self.lbl2); lay.add_widget(btn2)
-
-        # PASSO 3
         self.lbl3 = Label(text="PASSO 3 - Não deixar Android desligar (Bateria)\nStatus: NÃO OTIMIZADO", size_hint_y=0.15)
         btn3 = Button(text="ATIVAR AGORA - PASSO 3", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
         btn3.bind(on_release=lambda x: abrir_bateria())
         lay.add_widget(self.lbl3); lay.add_widget(btn3)
-
         self.btn_concluir = Button(text="CONCLUIR E SALVAR", background_color=(0.15,0.6,0.15,1), size_hint_y=0.14, bold=True, disabled=True)
         self.btn_concluir.bind(on_release=self.concluir)
         lay.add_widget(self.btn_concluir)
@@ -160,7 +167,6 @@ class TelaSetup(Screen):
     def verificar(self):
         ok1 = is_overlay_ativo()
         ok2 = is_acessibilidade_ativa()
-        # Se quiser liberar mesmo sem acessibilidade para teste, troque ok2 por True aqui
         ok3 = is_bateria_ok()
         self.lbl1.text = f"PASSO 1 - Travar tela\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
@@ -168,7 +174,6 @@ class TelaSetup(Screen):
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
         self.lbl3.text = f"PASSO 3 - Bateria\nStatus: {'✅ OTIMIZADO' if ok3 else '❌ NÃO OTIMIZADO'}"
         self.lbl3.color = (0.2,0.9,0.2,1) if ok3 else (1,0.3,0.3,1)
-        # Libera concluir só se os 3 estiverem OK
         self.btn_concluir.disabled = not (ok1 and ok2 and ok3)
         if ok1 and ok2 and ok3:
             self.btn_concluir.text = "TUDO PRONTO ✅ CONCLUIR"
@@ -179,7 +184,6 @@ class TelaSetup(Screen):
         salvar_config(cfg)
         self.manager.current = "config"
 
-# Sua TelaConfig e TelaSleep continuam iguais, só adicionei o setup
 class TelaConfig(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -211,7 +215,6 @@ class TelaConfig(Screen):
         self.add_widget(lay); self.atualizar_status_admin()
 
     def on_enter(self):
-        # SE NÃO FEZ SETUP, VOLTA PRA TELA DE SETUP
         if not carregar_config().get("setup_concluido", False):
             self.manager.current = "setup"
             return
@@ -233,7 +236,8 @@ class TelaConfig(Screen):
         campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo); box.add_widget(lbl)
         btn = Button(text="Desativar"); box.add_widget(btn)
-        popup = Popup(title="Senha - piramide", content=box, size_hint=(0.85, 0.5))
+        # CORRIGIDO: Titulo nao mostra mais a senha
+        popup = Popup(title="Senha de seguranca", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
                 popup.dismiss()
@@ -312,7 +316,6 @@ class Gerenciador(ScreenManager):
         self.add_widget(TelaConfig(name="config")); self.add_widget(TelaSleep(name="sleep"))
         self.liberado_por_senha_ate = None
         Window.bind(on_keyboard=self.bloquear_voltar)
-        # CORRIGIDO: Começa no setup se ainda não concluiu
         cfg = carregar_config()
         self.current = "setup" if not cfg.get("setup_concluido", False) else "config"
         Clock.schedule_once(lambda dt: self.verificar_horario(), 0.5)
@@ -323,20 +326,21 @@ class Gerenciador(ScreenManager):
             if self.current == "sleep":
                 voltar_para_frente(); return True
             if self.current == "setup":
-                return True # Não deixa voltar do setup
+                return True
         return False
 
     def verificar_horario(self, forcar=False):
         cfg = carregar_config()
         if not cfg.get("setup_concluido", False):
-            return # Não bloqueia antes de concluir setup
+            return
         if not cfg.get("bloqueio_tela"):
             if self.current == "sleep": self.current = "config"
             return
         if self.liberado_por_senha_ate and datetime.now() < self.liberado_por_senha_ate and not forcar: return
         try:
             agora = datetime.now().strftime("%H:%M")
-            fora_horario = not (cfg["inicio"] <= agora <= cfg["fim"])
+            # CORRIGIDO: Usa funcao que atravessa meia-noite
+            fora_horario = is_fora_horario(cfg["inicio"], cfg["fim"], agora)
             if fora_horario:
                 if cfg.get("internet"): set_internet(False)
                 if self.current != "sleep": self.current = "sleep"
@@ -348,6 +352,19 @@ class Gerenciador(ScreenManager):
 
 class TimerUserApp(App):
     def build(self): return Gerenciador()
+    # CORRIGIDO: Inicia o servico sozinho quando o app abre
+    def on_start(self):
+        if ANDROID:
+            try:
+                from jnius import autoclass
+                Intent = autoclass('android.content.Intent')
+                act = PythonActivity.mActivity
+                intent = Intent()
+                intent.setClassName(act, "org.timeruser.ServiceTimeruser")
+                act.startService(intent)
+                print("TimerUser: servico iniciado")
+            except Exception as e:
+                print(f"TimerUser: erro ao iniciar servico: {e}")
     def on_pause(self):
         try:
             if self.root.current == "sleep":
