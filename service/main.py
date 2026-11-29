@@ -6,29 +6,46 @@ from datetime import datetime
 try:
     from jnius import autoclass
     PythonActivity = autoclass('org.kivy.android.PythonActivity')
+    PythonService = autoclass('org.kivy.android.PythonService')
     Intent = autoclass('android.content.Intent')
     Context = autoclass('android.content.Context')
     ANDROID = True
 except:
     ANDROID = False
 
-# CORRIGIDO: Mesmo caminho do main.py - usa user_data_dir
+# CORRIGIDO: Funciona mesmo sem Activity aberta (no BOOT)
+def get_context():
+    if not ANDROID:
+        return None
+    try:
+        # 1. Tenta pelo Service (funciona no boot)
+        if PythonService.mService is not None:
+            return PythonService.mService
+    except:
+        pass
+    try:
+        # 2. Tenta pela Activity (quando o app já está aberto)
+        if PythonActivity.mActivity is not None:
+            return PythonActivity.mActivity
+    except:
+        pass
+    return None
+
 def get_arq():
     if ANDROID:
-        try:
-            # No service, o files dir do app e o mesmo
-            files_dir = PythonActivity.mActivity.getFilesDir().getAbsolutePath()
-            # Tenta primeiro o user_data_dir que o main.py usa
-            for p in [
-                os.path.join(files_dir, "app", "timeruser_config.json"),
-                os.path.join(files_dir, "timeruser_config.json"),
-                "/data/data/org.timeruser/files/app/timeruser_config.json",
-            ]:
-                if os.path.exists(p):
-                    return p
-            return os.path.join(files_dir, "app", "timeruser_config.json")
-        except:
-            pass
+        ctx = get_context()
+        if ctx is not None:
+            try:
+                files_dir = ctx.getFilesDir().getAbsolutePath()
+                for p in [
+                    os.path.join(files_dir, "app", "timeruser_config.json"),
+                    os.path.join(files_dir, "timeruser_config.json"),
+                ]:
+                    if os.path.exists(p):
+                        return p
+                return os.path.join(files_dir, "app", "timeruser_config.json")
+            except Exception as e:
+                print(f"Service get_arq erro: {e}")
     return "timeruser_config.json"
 
 def carregar_config():
@@ -36,13 +53,11 @@ def carregar_config():
     if os.path.exists(arq):
         try:
             with open(arq, "r") as f:
-                cfg = json.load(f)
-                return cfg
+                return json.load(f)
         except Exception as e:
             print(f"Service erro ler {arq}: {e}")
     return {"inicio": "06:30", "fim": "23:30", "bloqueio_tela": True, "internet": True, "setup_concluido": False}
 
-# CORRIGIDO: Atravessa meia-noite
 def is_fora_horario(inicio, fim, agora):
     if inicio <= fim:
         return not (inicio <= agora <= fim)
@@ -53,15 +68,14 @@ def trazer_app_para_frente():
     if not ANDROID:
         return
     try:
-        activity = PythonActivity.mActivity
-        # CORRIGIDO: Pacote certo org.timeruser.timeruser
-        intent = activity.getPackageManager().getLaunchIntentForPackage("org.timeruser.timeruser")
-        if not intent:
-            # Fallback para pacote antigo
-            intent = activity.getPackageManager().getLaunchIntentForPackage("org.timeruser")
+        ctx = get_context()
+        if ctx is None:
+            return
+        # CORRIGIDO: Pacote certo
+        intent = ctx.getPackageManager().getLaunchIntentForPackage("org.timeruser")
         if intent:
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            activity.startActivity(intent)
+            ctx.startActivity(intent)
             print("Service: app trazido para frente")
     except Exception as e:
         print(f"Service erro ao abrir app: {e}")
@@ -70,13 +84,16 @@ def set_wifi_service(ativar):
     if not ANDROID:
         return
     try:
-        wifi = PythonActivity.mActivity.getSystemService(Context.WIFI_SERVICE)
+        ctx = get_context()
+        if ctx is None:
+            return
+        wifi = ctx.getSystemService(Context.WIFI_SERVICE)
         wifi.setWifiEnabled(ativar)
         print(f"Service: wifi {'ligado' if ativar else 'desligado'}")
     except Exception as e:
         print(f"Service erro wifi: {e}")
 
-print("TimerUser Service INICIADO - Versao 1.4")
+print("TimerUser Service INICIADO - Versao 1.5 - BOOT OK")
 
 ultimo_estado = None
 
@@ -84,12 +101,11 @@ while True:
     try:
         cfg = carregar_config()
         if not cfg.get("setup_concluido", False):
-            print("Service: aguardando setup de 3 passos...")
+            print("Service: aguardando setup de 2 passos...")
             time.sleep(15)
             continue
 
         agora = datetime.now().strftime("%H:%M")
-        # CORRIGIDO: Usa funcao meia-noite
         fora_horario = is_fora_horario(cfg["inicio"], cfg["fim"], agora)
         estado_atual = "bloqueado" if (fora_horario and cfg.get("bloqueio_tela", True)) else "liberado"
 
