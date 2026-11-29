@@ -48,7 +48,7 @@ def carregar_config():
         try:
             with open(ARQ, "r") as f: return json.load(f)
         except: pass
-    return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"bloquear_porno": True,"proteger_desinstalar": True, "setup_concluido": False}
+    return {"inicio": "06:30","fim": "23:30","internet": True,"bloqueio_tela": True,"proteger_desinstalar": True, "setup_concluido": False}
 
 def is_fora_horario(inicio, fim, agora):
     if inicio <= fim:
@@ -60,14 +60,6 @@ def is_overlay_ativo():
     if not ANDROID: return False
     try:
         return Settings.canDrawOverlays(PythonActivity.mActivity)
-    except: return False
-
-def is_acessibilidade_ativa():
-    if not ANDROID: return False
-    try:
-        content = PythonActivity.mActivity.getContentResolver()
-        enabled = Settings.Secure.getString(content, "enabled_accessibility_services")
-        return enabled is not None and "timeruser" in enabled.lower()
     except: return False
 
 def is_bateria_ok():
@@ -82,10 +74,6 @@ def abrir_overlay():
     activity = PythonActivity.mActivity
     intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.getPackageName()))
     activity.startActivity(intent)
-
-def abrir_acessibilidade():
-    if not ANDROID: return
-    PythonActivity.mActivity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
 def abrir_bateria():
     if not ANDROID: return
@@ -142,19 +130,15 @@ class TelaSetup(Screen):
         lay = BoxLayout(orientation='vertical', padding=20, spacing=12)
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.05))
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
-        lay.add_widget(Label(text="3 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
-        self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
-        btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
+        lay.add_widget(Label(text="2 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
+        self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.18)
+        btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
         btn1.bind(on_release=lambda x: (abrir_overlay(), pedir_admin()))
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
-        self.lbl2 = Label(text="PASSO 2 - Bloquear sites porno\nStatus: NÃO PERMITIDA", size_hint_y=0.15)
-        btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
-        btn2.bind(on_release=lambda x: abrir_acessibilidade())
+        self.lbl2 = Label(text="PASSO 2 - Bateria\nStatus: NÃO OTIMIZADO", size_hint_y=0.18)
+        btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.14)
+        btn2.bind(on_release=lambda x: abrir_bateria())
         lay.add_widget(self.lbl2); lay.add_widget(btn2)
-        self.lbl3 = Label(text="PASSO 3 - Bateria\nStatus: NÃO OTIMIZADO", size_hint_y=0.15)
-        btn3 = Button(text="ATIVAR AGORA - PASSO 3", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
-        btn3.bind(on_release=lambda x: abrir_bateria())
-        lay.add_widget(self.lbl3); lay.add_widget(btn3)
         self.btn_concluir = Button(text="CONCLUIR E SALVAR", background_color=(0.15,0.6,0.15,1), size_hint_y=0.14, bold=True, disabled=True)
         self.btn_concluir.bind(on_release=self.concluir)
         lay.add_widget(self.btn_concluir)
@@ -162,27 +146,23 @@ class TelaSetup(Screen):
         Clock.schedule_interval(lambda dt: self.verificar(), 1)
 
     def verificar(self):
-        # CORRIGIDO: Passo 1 agora verifica Overlay + Admin
         ok_overlay = is_overlay_ativo()
         ok_admin = is_admin_ativo()
         ok1 = ok_overlay and ok_admin
-        ok2 = is_acessibilidade_ativa()
-        ok3 = is_bateria_ok()
+        ok2 = is_bateria_ok()
         self.lbl1.text = f"PASSO 1 - Anti-desinstalar\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'FALTA'}\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
-        self.lbl2.text = f"PASSO 2 - Bloquear porno\nStatus: {'✅ PERMITIDA' if ok2 else '❌ NÃO PERMITIDA'}"
+        self.lbl2.text = f"PASSO 2 - Bateria\nStatus: {'✅ OTIMIZADO' if ok2 else '❌ NÃO OTIMIZADO'}"
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
-        self.lbl3.text = f"PASSO 3 - Bateria\nStatus: {'✅ OTIMIZADO' if ok3 else '❌ NÃO OTIMIZADO'}"
-        self.lbl3.color = (0.2,0.9,0.2,1) if ok3 else (1,0.3,0.3,1)
-        self.btn_concluir.disabled = not (ok1 and ok2 and ok3)
-        if ok1 and ok2 and ok3:
+        self.btn_concluir.disabled = not (ok1 and ok2)
+        if ok1 and ok2:
             self.btn_concluir.text = "TUDO PRONTO ✅ CONCLUIR"
 
     def concluir(self, *a):
         cfg = carregar_config()
         cfg["setup_concluido"] = True
         salvar_config(cfg)
-        pedir_admin() # Garante que ativa o anti-desinstalar
+        pedir_admin()
         self.manager.current = "config"
 
 class TelaConfig(Screen):
@@ -206,11 +186,10 @@ class TelaConfig(Screen):
         lay.add_widget(Label(text="Permissoes:", bold=True, size_hint_y=0.06, font_size='13sp'))
         self.add_permissao(lay, "Desativar Internet fora do horario", "internet")
         self.add_permissao(lay, "Bloquear tela no horario de dormir", "bloqueio_tela")
-        self.add_permissao(lay, "Bloquear sites porno", "bloquear_porno")
         self.add_permissao(lay, "Proteger desinstalacao - pedir senha piramide", "proteger_desinstalar")
         btn_salvar = Button(text="SALVAR CONFIGURACAO", background_color=(0.15,0.6,0.15,1), size_hint_y=0.13, bold=True)
         btn_salvar.bind(on_release=self.salvar); lay.add_widget(btn_salvar)
-        btn_setup = Button(text="Rever Configuração de 3 Passos", size_hint_y=0.08)
+        btn_setup = Button(text="Rever Configuração de 2 Passos", size_hint_y=0.08)
         btn_setup.bind(on_release=lambda x: setattr(self.manager, 'current', 'setup'))
         lay.add_widget(btn_setup)
         self.add_widget(lay); self.atualizar_status_admin()
@@ -224,7 +203,6 @@ class TelaConfig(Screen):
         for chave, chk in self.checks.items():
             chk.active = self.config.get(chave, False)
         self.atualizar_status_admin()
-        # Se marcou proteger mas admin não tá ativo, pede de novo
         if self.config.get("proteger_desinstalar") and not is_admin_ativo():
             pedir_admin()
 
@@ -240,7 +218,7 @@ class TelaConfig(Screen):
         campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo); box.add_widget(lbl)
         btn = Button(text="Confirmar senha"); box.add_widget(btn)
-        popup = Popup(title="Senha: piramide", content=box, size_hint=(0.85, 0.5))
+        popup = Popup(title="Senha dos pais", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
                 popup.dismiss()
@@ -256,9 +234,8 @@ class TelaConfig(Screen):
                 except Exception as e:
                     lbl.text = f"Erro: {e}"
             else:
-                lbl.text = "Senha incorreta! É piramide"
-                if chk_ref: 
-                    # Volta o checkbox pra marcado se errar senha
+                lbl.text = "Senha incorreta!"
+                if chk_ref:
                     Clock.schedule_once(lambda dt: setattr(chk_ref, 'active', True), 0.1)
         btn.bind(on_release=confirmar); popup.open()
 
@@ -314,7 +291,7 @@ class TelaSleep(Screen):
             self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
             self.manager.current = "config"
         else:
-            self.lbl_erro.text = "Senha incorreta! É piramide"; self.campo_senha.text = ""
+            self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
 
 class Gerenciador(ScreenManager):
     def __init__(self, **kw):
@@ -361,14 +338,12 @@ class TimerUserApp(App):
     def on_start(self):
         if ANDROID:
             try:
-                Intent = autoclass('android.content.Intent')
-                act = PythonActivity.mActivity
-                intent = Intent()
-                intent.setClassName(act, "org.timeruser.ServiceTimeruser")
-                act.startService(intent)
-                print("TimerUser: servico iniciado")
+                from jnius import autoclass
+                PythonService = autoclass('org.kivy.android.PythonService')
+                service = PythonService.mService
+                print(f"TimerUser: service rodando? {service is not None}")
             except Exception as e:
-                print(f"TimerUser: erro ao iniciar servico: {e}")
+                print(f"TimerUser: erro ao checar servico: {e}")
     def on_pause(self):
         try:
             if self.root.current == "sleep":
