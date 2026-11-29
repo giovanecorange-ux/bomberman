@@ -110,7 +110,7 @@ def pedir_admin():
         if not dpm.isAdminActive(comp):
             intent = Intent("android.app.action.ADD_DEVICE_ADMIN")
             intent.putExtra("android.app.extra.DEVICE_ADMIN", comp)
-            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Timer User precisa de protecao para nao ser desinstalado sem senha")
+            intent.putExtra("android.app.extra.ADD_EXPLANATION", "Protecao contra desinstalacao - Senha: piramide")
             activity.startActivity(intent)
             return False
         return True
@@ -143,9 +143,9 @@ class TelaSetup(Screen):
         lay.add_widget(Label(text="Corange Software", font_size='11sp', color=(0.6,0.6,0.6,1), size_hint_y=0.05))
         lay.add_widget(Label(text="Ativar Proteção Completa", font_size='22sp', bold=True, size_hint_y=0.12))
         lay.add_widget(Label(text="3 passos obrigatórios", font_size='12sp', color=(1,0.5,0,1), size_hint_y=0.08))
-        self.lbl1 = Label(text="PASSO 1 - Travar tela\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
+        self.lbl1 = Label(text="PASSO 1 - Travar tela + Anti-desinstalar\nStatus: NÃO PERMITIDO", size_hint_y=0.15)
         btn1 = Button(text="ATIVAR AGORA - PASSO 1", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
-        btn1.bind(on_release=lambda x: abrir_overlay())
+        btn1.bind(on_release=lambda x: (abrir_overlay(), pedir_admin()))
         lay.add_widget(self.lbl1); lay.add_widget(btn1)
         self.lbl2 = Label(text="PASSO 2 - Bloquear sites porno\nStatus: NÃO PERMITIDA", size_hint_y=0.15)
         btn2 = Button(text="ATIVAR AGORA - PASSO 2", background_color=(0.2,0.5,0.8,1), size_hint_y=0.12)
@@ -162,10 +162,13 @@ class TelaSetup(Screen):
         Clock.schedule_interval(lambda dt: self.verificar(), 1)
 
     def verificar(self):
-        ok1 = is_overlay_ativo()
+        # CORRIGIDO: Passo 1 agora verifica Overlay + Admin
+        ok_overlay = is_overlay_ativo()
+        ok_admin = is_admin_ativo()
+        ok1 = ok_overlay and ok_admin
         ok2 = is_acessibilidade_ativa()
         ok3 = is_bateria_ok()
-        self.lbl1.text = f"PASSO 1 - Travar tela\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
+        self.lbl1.text = f"PASSO 1 - Anti-desinstalar\nOverlay:{'OK' if ok_overlay else 'FALTA'} Admin:{'OK' if ok_admin else 'FALTA'}\nStatus: {'✅ PERMITIDO' if ok1 else '❌ NÃO PERMITIDO'}"
         self.lbl1.color = (0.2,0.9,0.2,1) if ok1 else (1,0.3,0.3,1)
         self.lbl2.text = f"PASSO 2 - Bloquear porno\nStatus: {'✅ PERMITIDA' if ok2 else '❌ NÃO PERMITIDA'}"
         self.lbl2.color = (0.2,0.9,0.2,1) if ok2 else (1,0.3,0.3,1)
@@ -179,6 +182,7 @@ class TelaSetup(Screen):
         cfg = carregar_config()
         cfg["setup_concluido"] = True
         salvar_config(cfg)
+        pedir_admin() # Garante que ativa o anti-desinstalar
         self.manager.current = "config"
 
 class TelaConfig(Screen):
@@ -203,7 +207,7 @@ class TelaConfig(Screen):
         self.add_permissao(lay, "Desativar Internet fora do horario", "internet")
         self.add_permissao(lay, "Bloquear tela no horario de dormir", "bloqueio_tela")
         self.add_permissao(lay, "Bloquear sites porno", "bloquear_porno")
-        self.add_permissao(lay, "Proteger desinstalacao - pedir senha", "proteger_desinstalar")
+        self.add_permissao(lay, "Proteger desinstalacao - pedir senha piramide", "proteger_desinstalar")
         btn_salvar = Button(text="SALVAR CONFIGURACAO", background_color=(0.15,0.6,0.15,1), size_hint_y=0.13, bold=True)
         btn_salvar.bind(on_release=self.salvar); lay.add_widget(btn_salvar)
         btn_setup = Button(text="Rever Configuração de 3 Passos", size_hint_y=0.08)
@@ -220,20 +224,23 @@ class TelaConfig(Screen):
         for chave, chk in self.checks.items():
             chk.active = self.config.get(chave, False)
         self.atualizar_status_admin()
+        # Se marcou proteger mas admin não tá ativo, pede de novo
+        if self.config.get("proteger_desinstalar") and not is_admin_ativo():
+            pedir_admin()
 
     def atualizar_status_admin(self):
         if is_admin_ativo():
-            self.lbl_admin.text = "Protecao ativa"; self.lbl_admin.color = (0.2,0.9,0.2,1)
+            self.lbl_admin.text = "Protecao anti-desinstalar: ATIVA (senha piramide)"; self.lbl_admin.color = (0.2,0.9,0.2,1)
         else:
-            self.lbl_admin.text = "Protecao inativa - ative para proteger"; self.lbl_admin.color = (1,0.5,0,1)
+            self.lbl_admin.text = "Protecao anti-desinstalar: INATIVA - ative!"; self.lbl_admin.color = (1,0.5,0,1)
 
     def pedir_senha_para_desativar(self, chk_ref=None):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
-        box.add_widget(Label(text="Digite a senha para desativar protecao:"))
+        box.add_widget(Label(text="Digite a senha dos pais para desativar:"))
         campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
         box.add_widget(campo); box.add_widget(lbl)
-        btn = Button(text="Desativar"); box.add_widget(btn)
-        popup = Popup(title="Senha de seguranca", content=box, size_hint=(0.85, 0.5))
+        btn = Button(text="Confirmar senha"); box.add_widget(btn)
+        popup = Popup(title="Senha: piramide", content=box, size_hint=(0.85, 0.5))
         def confirmar(*a):
             if campo.text.strip().lower() == SENHA_MESTRE:
                 popup.dismiss()
@@ -244,10 +251,15 @@ class TelaConfig(Screen):
                     dpm = PythonActivity.mActivity.getSystemService(Context.DEVICE_POLICY_SERVICE)
                     dpm.removeActiveAdmin(comp)
                     self.atualizar_status_admin()
-                except: pass
+                    if chk_ref:
+                        chk_ref.active = False
+                except Exception as e:
+                    lbl.text = f"Erro: {e}"
             else:
-                lbl.text = "Senha incorreta!"
-                if chk_ref: chk_ref.active = True
+                lbl.text = "Senha incorreta! É piramide"
+                if chk_ref: 
+                    # Volta o checkbox pra marcado se errar senha
+                    Clock.schedule_once(lambda dt: setattr(chk_ref, 'active', True), 0.1)
         btn.bind(on_release=confirmar); popup.open()
 
     def add_permissao(self, lay, titulo, chave):
@@ -265,12 +277,8 @@ class TelaConfig(Screen):
         box.add_widget(chk); box.add_widget(lbl); lay.add_widget(box)
 
     def salvar(self, *a):
-        # CORRIGIDO: Nao zera os 15 minutos ao salvar
-        # Assim voce consegue trocar o horario dentro dos 15 min e ele vale na hora
         self.config["inicio"] = self.txt_inicio.text.strip(); self.config["fim"] = self.txt_fim.text.strip()
         salvar_config(self.config)
-        # Nao limpa liberado_por_senha_ate aqui - mantem a janela de 15 min
-        # Mas ja recalcula: se o novo horario ja permite agora, ele nao vai bloquear mais depois
         self.manager.verificar_horario(forcar=False)
 
 class TelaSleep(Screen):
@@ -280,10 +288,10 @@ class TelaSleep(Screen):
         lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
         lay.add_widget(Label(text="Telefone em horario de dormir", font_size='22sp', bold=True, size_hint_y=0.3))
         lay.add_widget(Label(text="DISPOSITIVO BLOQUEADO", font_size='16sp', color=(1,0.2,0.2,1), bold=True, size_hint_y=0.08))
-        self.campo_senha = TextInput(hint_text="Digite a senha...", password=True, multiline=False, size_hint_y=0.11, font_size='18sp')
+        self.campo_senha = TextInput(hint_text="Digite piramide...", password=True, multiline=False, size_hint_y=0.11, font_size='18sp')
         self.campo_senha.bind(on_text_validate=self.checar_senha); lay.add_widget(self.campo_senha)
         self.lbl_erro = Label(text="", color=(1,0.3,0.3,1), size_hint_y=0.06); lay.add_widget(self.lbl_erro)
-        btn = Button(text="Desbloquear", size_hint_y=0.13, background_color=(0.2,0.5,0.8,1), bold=True)
+        btn = Button(text="Desbloquear com piramide", size_hint_y=0.13, background_color=(0.2,0.5,0.8,1), bold=True)
         btn.bind(on_release=self.checar_senha); lay.add_widget(btn)
         self.add_widget(lay)
 
@@ -299,16 +307,14 @@ class TelaSleep(Screen):
         if self.evento_travamento: self.evento_travamento.cancel()
 
     def checar_senha(self, *a):
-        # REGRA FINAL: 15 MINUTOS - NAO desmarca o bloqueio
         if self.campo_senha.text.strip().lower() == SENHA_MESTRE:
             self.campo_senha.text = ""; self.lbl_erro.text = ""
             if self.evento_travamento: self.evento_travamento.cancel()
             set_internet(True)
-            # Libera por 15 minutos para trocar o horario
             self.manager.liberado_por_senha_ate = datetime.now() + timedelta(minutes=15)
             self.manager.current = "config"
         else:
-            self.lbl_erro.text = "Senha incorreta!"; self.campo_senha.text = ""
+            self.lbl_erro.text = "Senha incorreta! É piramide"; self.campo_senha.text = ""
 
 class Gerenciador(ScreenManager):
     def __init__(self, **kw):
