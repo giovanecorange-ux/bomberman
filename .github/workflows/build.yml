@@ -1,8 +1,13 @@
 name: Build Timer User APK
-on: [push]
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - '**.md'
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -16,32 +21,36 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Buildozer
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer
+            ~/.buildozer
+          key: buildozer-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-
+
       - name: Install dependencies
         run: |
           sudo apt update
-          sudo apt install -y zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses6 cmake libffi-dev libssl-dev libltdl-dev
+          sudo apt install -y zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libltdl-dev
           pip install --upgrade pip setuptools
           pip install buildozer==1.5.0 Cython==0.29.36
 
       - name: Verificar arquivos de proteção
         run: |
           echo "=== Verificando estrutura ==="
-          ls -R
-          echo "--- java ---"
-          ls -R java/ || echo "PASTA JAVA NÃO ENCONTRADA!"
-          echo "--- templates ---"
           ls -R templates/ || echo "PASTA TEMPLATES NÃO ENCONTRADA!"
-          mkdir -p java/org/timeruser
-          mkdir -p templates
-
-      - name: Clean build
-        run: |
-          rm -rf .buildozer bin
-          buildozer android clean || true
+          ls -R java/ || echo "PASTA JAVA NÃO ENCONTRADA!"
+          test -f templates/res/xml/accessibility_service_config.xml && echo "accessibility OK" || echo "FALTA accessibility_service_config.xml"
+          test -f templates/res/xml/device_admin.xml && echo "device_admin OK" || echo "FALTA device_admin.xml"
+          test -f templates/res/values/strings.xml && echo "strings OK" || echo "FALTA strings.xml"
+          test -f templates/AndroidManifest.xml && echo "manifest OK" || echo "FALTA AndroidManifest.xml"
 
       - name: Build APK
         env:
-          P4A_NUM_PROCS: '1'
+          P4A_NUM_PROCS: '2'
         run: |
           yes | buildozer -v android debug
 
