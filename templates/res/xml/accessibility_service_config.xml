@@ -1,0 +1,7 @@
+templates/
+  res/
+    xml/
+      device_admin.xml
+      accessibility_service_config.xml ✅ tem que estar AQUI dentro
+    values/
+      strings.xml
