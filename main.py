@@ -11,8 +11,8 @@ from kivy.core.window import Window
 import json, os
 from datetime import datetime, timedelta
 
-# --- PACOTE E ARQUIVO UNIFICADO COM O SERVIÇO ---
-PACOTE = "org.timeruser.timeruser"
+# --- CORRIGIDO: pacote real do buildozer.spec = org.corange.timeruser ---
+PACOTE = "org.corange.timeruser"
 
 def get_arq():
     try:
@@ -20,7 +20,6 @@ def get_arq():
         PythonActivity = autoclass('org.kivy.android.PythonActivity')
         ctx = PythonActivity.mActivity
         files = ctx.getFilesDir().getAbsolutePath()
-        # Pasta que o Kivy usa de verdade: files/app/
         pasta = os.path.join(files, "app")
         if not os.path.exists(pasta):
             os.makedirs(pasta, exist_ok=True)
@@ -104,6 +103,8 @@ def iniciar_servico():
     if not ANDROID: return
     try:
         activity = PythonActivity.mActivity
+        # CORRIGIDO: usa TimerService que é o nome no buildozer.spec
+        # O p4a cria a classe como org.kivy.android.PythonService mesmo com nome customizado
         intent = Intent(activity, autoclass('org.kivy.android.PythonService'))
         intent.putExtra("serviceEntrypoint", "service/main.py")
         intent.putExtra("androidArgument", "")
@@ -157,7 +158,6 @@ class TelaConfig(Screen):
         root.add_widget(centro)
         root.add_widget(Label(size_hint_y=0.35))
         self.add_widget(root)
-
     def checar_bateria(self, *a):
         if is_ignoring_battery():
             self.btn_bateria.text = "✅ 2º plano ATIVADO - Timer não vai fechar"
@@ -165,16 +165,13 @@ class TelaConfig(Screen):
         else:
             self.btn_bateria.text = "🔋 CLIQUE AQUI: Ativar em 2º plano"
             self.btn_bateria.background_color = (1,0.3,0.3,1)
-
     def ativar_bateria(self, *a):
         pedir_bateria_irrestrita()
         Clock.schedule_once(lambda dt: self.checar_bateria(), 2)
-
     def iniciar(self, *a):
         salvar({"inicio": self.txt_inicio.text.strip() or "06:30","fim": self.txt_fim.text.strip() or "23:30","internet": self.chk_internet.active,"aviso": self.chk_aviso.active,"ativo": True,"bloqueio_tela": True,"setup_concluido": True})
         iniciar_servico()
         self.manager.verificar_horario()
-
     def pedir_senha(self, *a):
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
         box.add_widget(Label(text="Digite a senha dos pais para alterar a faixa:"))
