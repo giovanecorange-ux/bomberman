@@ -52,42 +52,51 @@ def voltar_para_frente():
         a.moveTaskToFront(a.getTaskId(), 0)
     except: pass
 
-# --- TELA 1: CONFIG COM HORARIO ---
+# --- TELA 1: CONFIG COM FAIXA DE TEMPO ---
 class TelaConfig(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         cfg = carregar()
         self.ja_autenticado = False
-        lay = BoxLayout(orientation='vertical', padding=30, spacing=15)
-        lay.add_widget(Label(text="Timer User", font_size='30sp', bold=True))
-        lay.add_widget(Label(text="PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True))
+        lay = BoxLayout(orientation='vertical', padding=20, spacing=12)
+        lay.add_widget(Label(text="Timer User", font_size='30sp', bold=True, size_hint_y=None, height=50))
+        lay.add_widget(Label(text="PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=None, height=20))
 
-        # CORRIGIDO: Faixa de horário de volta
-        lay.add_widget(Label(text="Horario de permissao de uso:", bold=True, size_hint_y=0.1))
-        horarios = BoxLayout(size_hint_y=0.15, spacing=10)
-        self.txt_inicio = TextInput(text=cfg.get("inicio","06:30"), multiline=False, halign='center', font_size='18sp')
-        self.txt_fim = TextInput(text=cfg.get("fim","23:30"), multiline=False, halign='center', font_size='18sp')
-        horarios.add_widget(Label(text="Inicio:")); horarios.add_widget(self.txt_inicio)
-        horarios.add_widget(Label(text="Fim:")); horarios.add_widget(self.txt_fim)
+        # CORRIGIDO: Faixa de tempo sempre visível, altura fixa
+        lay.add_widget(Label(text="Faixa de tempo permitida:", bold=True, size_hint_y=None, height=30))
+        horarios = BoxLayout(size_hint_y=None, height=50, spacing=10)
+        self.txt_inicio = TextInput(text=cfg.get("inicio","06:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.3)
+        self.txt_fim = TextInput(text=cfg.get("fim","23:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.3)
+        horarios.add_widget(Label(text="Inicio:", size_hint_x=0.2))
+        horarios.add_widget(self.txt_inicio)
+        horarios.add_widget(Label(text="Fim:", size_hint_x=0.2))
+        horarios.add_widget(self.txt_fim)
         lay.add_widget(horarios)
+        lay.add_widget(Label(text="Ex: Inicio 07:00  Fim 13:00 = liberado das 7h às 13h", font_size='12sp', color=(0.8,0.8,0.8,1), size_hint_y=None, height=20))
         
         # Switch 1 - Internet
-        box1 = BoxLayout(size_hint_y=0.15)
+        box1 = BoxLayout(size_hint_y=None, height=40)
         self.chk_internet = CheckBox(active=cfg.get("internet", True))
         box1.add_widget(self.chk_internet)
         box1.add_widget(Label(text="Desabilitar Internet no bloqueio"))
         lay.add_widget(box1)
 
         # Switch 2 - Aviso
-        box2 = BoxLayout(size_hint_y=0.15)
+        box2 = BoxLayout(size_hint_y=None, height=40)
         self.chk_aviso = CheckBox(active=cfg.get("aviso", True))
         box2.add_widget(self.chk_aviso)
         box2.add_widget(Label(text="Mostrar tela 'Hora de dormir!'"))
         lay.add_widget(box2)
 
-        btn = Button(text="INICIAR CONFIGURAÇÃO", background_color=(0.15,0.6,0.15,1), size_hint_y=0.2, bold=True)
+        btn = Button(text="SALVAR E INICIAR", background_color=(0.15,0.6,0.15,1), size_hint_y=None, height=60, bold=True)
         btn.bind(on_release=self.iniciar)
         lay.add_widget(btn)
+
+        # Botão para trocar faixa depois do setup sem travar
+        btn2 = Button(text="Alterar faixa de tempo", background_color=(0.2,0.5,0.8,1), size_hint_y=None, height=50)
+        btn2.bind(on_release=self.pedir_senha)
+        lay.add_widget(btn2)
+
         self.add_widget(lay)
 
     def iniciar(self, *a):
@@ -109,23 +118,34 @@ class TelaConfig(Screen):
             intent.putExtra("serviceEntrypoint", "service/main.py")
             activity.startForegroundService(intent)
         except: pass
-        # CORRIGIDO: não vai direto pra sleep, verifica horário primeiro
         self.manager.verificar_horario()
 
+    def pedir_senha(self, *a):
+        # Permite alterar a faixa mesmo depois do setup, com senha
+        box = BoxLayout(orientation='vertical', padding=20, spacing=10)
+        box.add_widget(Label(text="Digite a senha dos pais para alterar a faixa:"))
+        campo = TextInput(password=True, multiline=False)
+        lbl = Label(text="", color=(1,0,0,1))
+        box.add_widget(campo); box.add_widget(lbl)
+        btn = Button(text="Entrar"); box.add_widget(btn)
+        popup = Popup(title="Senha dos pais", content=box, size_hint=(0.85,0.5), auto_dismiss=False)
+        def confirmar(*a):
+            if campo.text.strip().lower() == "piramide":
+                popup.dismiss()
+                self.ja_autenticado = True
+                # Recarrega valores salvos nos campos
+                cfg = carregar()
+                self.txt_inicio.text = cfg.get("inicio","06:30")
+                self.txt_fim.text = cfg.get("fim","23:30")
+            else:
+                lbl.text = "Senha incorreta!"
+        btn.bind(on_release=confirmar)
+        popup.open()
+
     def on_enter(self):
-        # Trava config com senha depois do setup
-        if not self.ja_autenticado and carregar().get("setup_concluido"):
-            box = BoxLayout(orientation='vertical', padding=20, spacing=10)
-            box.add_widget(Label(text="Digite a senha dos pais:"))
-            campo = TextInput(password=True, multiline=False); lbl = Label(text="", color=(1,0,0,1))
-            box.add_widget(campo); box.add_widget(lbl)
-            btn = Button(text="Entrar"); box.add_widget(btn)
-            popup = Popup(title="Senha dos pais", content=box, size_hint=(0.85,0.5), auto_dismiss=False)
-            def confirmar(*a):
-                if campo.text.strip().lower() == "piramide":
-                    popup.dismiss(); self.ja_autenticado = True
-                else: lbl.text = "Senha incorreta!"
-            btn.bind(on_release=confirmar); popup.open()
+        # CORRIGIDO: Não trava a tela inteira com popup ao entrar.
+        # O campo de faixa fica visível sempre. Só pede senha no botão Alterar.
+        pass
 
 # --- TELA 2: BLOQUEIO ---
 class TelaSleep(Screen):
@@ -150,7 +170,6 @@ class TelaSleep(Screen):
         if cfg.get("internet"): set_internet(False)
         self.tempo = 300
         self.campo.text = ""; self.erro.text = ""
-        # CORRIGIDO: cancela contador antigo antes de criar novo
         if self.ev1: self.ev1.cancel()
         self.ev1 = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.5)
         if self.ev2: self.ev2.cancel()
@@ -175,7 +194,6 @@ class TelaSleep(Screen):
             if self.ev1: self.ev1.cancel()
             if self.ev2: self.ev2.cancel()
             set_internet(True)
-            # Libera até o horário de início do próximo dia
             try:
                 cfg = carregar()
                 h, m = map(int, cfg["inicio"].split(":"))
