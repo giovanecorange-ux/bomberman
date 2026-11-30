@@ -20,7 +20,7 @@ p4a.bootstrap = sdl2
 
 android.permissions = INTERNET, RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, REORDER_TASKS, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 
-# CORRIGIDO: só 1 tipo, foreground já deixa sticky
+# CORRIGIDO: nome do serviço tem que ser igual nos 2 arquivos
 services = TimerService:service/main.py:foreground
 android.foreground_service_types = dataSync
 android.allow_backup = False
