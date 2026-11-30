@@ -1,40 +1,34 @@
-package org.timeruser;
+[app]
+title = Timer User
+package.name = timeruser
+package.domain = org
+source.dir = .
+source.include_exts = py,png,jpg,kv,atlas,mp3,wav,json,xml
+version = 1.7
+requirements = python3,kivy==2.3.0,pyjnius
+orientation = portrait
+fullscreen = 0
+android.api = 33
+android.minapi = 24
+android.ndk = 25b
+android.accept_sdk_license = True
+android.archs = arm64-v8a
+p4a.branch = v2024.01.21
+p4a.bootstrap = sdl2
 
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.os.Build;
-import org.kivy.android.PythonService;
+android.permissions = INTERNET, RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, REORDER_TASKS, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 
-public class TimerBootReceiver extends BroadcastReceiver {
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        if (intent == null || intent.getAction() == null) return;
+# ESSA PARTE AGORA EXISTE - descomenta
+android.add_src = java/
 
-        String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-            "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
+# AGORA BATE COM O TEU JAVA: org.timeruser.TimerBootReceiver
+android.manifest.additions = <receiver android:name="org.timeruser.TimerBootReceiver" android:enabled="true" android:exported="true"><intent-filter android:priority="1000"><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
 
-            Intent serviceIntent = new Intent(context, PythonService.class);
-            serviceIntent.putExtra("androidPrivate", context.getPackageName());
-            serviceIntent.putExtra("androidArgument", context.getFilesDir().getAbsolutePath());
-            serviceIntent.putExtra("serviceEntrypoint", "service/main.py");
-            serviceIntent.putExtra("pythonHome", context.getFilesDir().getAbsolutePath() + "/app");
-            serviceIntent.putExtra("pythonPath", context.getFilesDir().getAbsolutePath() + "/app:" + context.getFilesDir().getAbsolutePath() + "/app/lib");
-            serviceIntent.putExtra("serviceTitle", "Timer User");
-            serviceIntent.putExtra("serviceDescription", "Proteção ativa - Toque para abrir");
+services = TimerService:service/main.py:foreground
+android.foreground_service_types = dataSync
+android.allow_backup = False
+android.wakelock = True
 
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent);
-                } else {
-                    context.startService(serviceIntent);
-                }
-            } catch (Exception e) {
-                try { context.startService(serviceIntent); } catch (Exception ignored) {}
-            }
-            // SEM startActivity aqui! O Android bloqueia.
-            // A tela de bloqueio vai ser mostrada pelo service/main.py com overlay
-        }
-    }
-}
+[buildozer]
+log_level = 2
+warn_on_root = 1
