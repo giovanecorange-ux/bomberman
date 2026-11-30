@@ -52,52 +52,67 @@ def voltar_para_frente():
         a.moveTaskToFront(a.getTaskId(), 0)
     except: pass
 
-# --- TELA 1: CONFIG COM FAIXA DE TEMPO ---
+# --- TELA 1: CONFIG - CORRIGIDA CENTRALIZADA ---
 class TelaConfig(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         cfg = carregar()
         self.ja_autenticado = False
-        lay = BoxLayout(orientation='vertical', padding=20, spacing=12)
-        lay.add_widget(Label(text="Timer User", font_size='30sp', bold=True, size_hint_y=None, height=50))
-        lay.add_widget(Label(text="PIX 51993359782", font_size='11sp', color=(0.2,1,0.2,1), bold=True, size_hint_y=None, height=20))
 
-        # CORRIGIDO: Faixa de tempo sempre visível, altura fixa
-        lay.add_widget(Label(text="Faixa de tempo permitida:", bold=True, size_hint_y=None, height=30))
+        root = BoxLayout(orientation='vertical', padding=10, spacing=5)
+
+        # TOPO - BEM EM CIMA CENTRALIZADO
+        topo = BoxLayout(orientation='vertical', size_hint_y=None, height=85, spacing=2)
+        topo.add_widget(Label(text="Corange Software", font_size='24sp', bold=True, color=(1,0.5,0,1), size_hint_y=None, height=40, halign='center'))
+        topo.add_widget(Label(text="Whatsapp/Pix 51993359782", font_size='14sp', bold=True, color=(0.2,1,0.2,1), size_hint_y=None, height=25, halign='center'))
+        root.add_widget(topo)
+
+        # EMPURRA PRO MEIO - CIMA
+        root.add_widget(Label(size_hint_y=0.25))
+
+        # MEIO DA TELA - BOTÕES E CAMPO DE HORÁRIO
+        centro = BoxLayout(orientation='vertical', spacing=12, padding=[20,0,20,0], size_hint_y=None)
+        centro.bind(minimum_height=centro.setter('height'))
+
+        centro.add_widget(Label(text="Timer User", font_size='32sp', bold=True, size_hint_y=None, height=50))
+        centro.add_widget(Label(text="Faixa de tempo permitida:", bold=True, size_hint_y=None, height=30))
+
         horarios = BoxLayout(size_hint_y=None, height=50, spacing=10)
-        self.txt_inicio = TextInput(text=cfg.get("inicio","06:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.3)
-        self.txt_fim = TextInput(text=cfg.get("fim","23:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.3)
+        self.txt_inicio = TextInput(text=cfg.get("inicio","06:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.35)
+        self.txt_fim = TextInput(text=cfg.get("fim","23:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.35)
         horarios.add_widget(Label(text="Inicio:", size_hint_x=0.2))
         horarios.add_widget(self.txt_inicio)
         horarios.add_widget(Label(text="Fim:", size_hint_x=0.2))
         horarios.add_widget(self.txt_fim)
-        lay.add_widget(horarios)
-        lay.add_widget(Label(text="Ex: Inicio 07:00  Fim 13:00 = liberado das 7h às 13h", font_size='12sp', color=(0.8,0.8,0.8,1), size_hint_y=None, height=20))
-        
-        # Switch 1 - Internet
+        centro.add_widget(horarios)
+
+        centro.add_widget(Label(text="Ex: Inicio 07:00  Fim 13:00 = liberado das 7h às 13h", font_size='11sp', color=(0.8,0.8,0.8,1), size_hint_y=None, height=20))
+
         box1 = BoxLayout(size_hint_y=None, height=40)
-        self.chk_internet = CheckBox(active=cfg.get("internet", True))
+        self.chk_internet = CheckBox(active=cfg.get("internet", True), size_hint_x=0.2)
         box1.add_widget(self.chk_internet)
         box1.add_widget(Label(text="Desabilitar Internet no bloqueio"))
-        lay.add_widget(box1)
+        centro.add_widget(box1)
 
-        # Switch 2 - Aviso
         box2 = BoxLayout(size_hint_y=None, height=40)
-        self.chk_aviso = CheckBox(active=cfg.get("aviso", True))
+        self.chk_aviso = CheckBox(active=cfg.get("aviso", True), size_hint_x=0.2)
         box2.add_widget(self.chk_aviso)
         box2.add_widget(Label(text="Mostrar tela 'Hora de dormir!'"))
-        lay.add_widget(box2)
+        centro.add_widget(box2)
 
         btn = Button(text="SALVAR E INICIAR", background_color=(0.15,0.6,0.15,1), size_hint_y=None, height=60, bold=True)
         btn.bind(on_release=self.iniciar)
-        lay.add_widget(btn)
+        centro.add_widget(btn)
 
-        # Botão para trocar faixa depois do setup sem travar
         btn2 = Button(text="Alterar faixa de tempo", background_color=(0.2,0.5,0.8,1), size_hint_y=None, height=50)
         btn2.bind(on_release=self.pedir_senha)
-        lay.add_widget(btn2)
+        centro.add_widget(btn2)
 
-        self.add_widget(lay)
+        root.add_widget(centro)
+
+        # EMPURRA PRO MEIO - BAIXO
+        root.add_widget(Label(size_hint_y=0.35))
+        self.add_widget(root)
 
     def iniciar(self, *a):
         salvar({
@@ -121,7 +136,6 @@ class TelaConfig(Screen):
         self.manager.verificar_horario()
 
     def pedir_senha(self, *a):
-        # Permite alterar a faixa mesmo depois do setup, com senha
         box = BoxLayout(orientation='vertical', padding=20, spacing=10)
         box.add_widget(Label(text="Digite a senha dos pais para alterar a faixa:"))
         campo = TextInput(password=True, multiline=False)
@@ -133,7 +147,6 @@ class TelaConfig(Screen):
             if campo.text.strip().lower() == "piramide":
                 popup.dismiss()
                 self.ja_autenticado = True
-                # Recarrega valores salvos nos campos
                 cfg = carregar()
                 self.txt_inicio.text = cfg.get("inicio","06:30")
                 self.txt_fim.text = cfg.get("fim","23:30")
@@ -143,8 +156,6 @@ class TelaConfig(Screen):
         popup.open()
 
     def on_enter(self):
-        # CORRIGIDO: Não trava a tela inteira com popup ao entrar.
-        # O campo de faixa fica visível sempre. Só pede senha no botão Alterar.
         pass
 
 # --- TELA 2: BLOQUEIO ---
