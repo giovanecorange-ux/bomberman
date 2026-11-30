@@ -8,10 +8,17 @@ from kivy.uix.checkbox import CheckBox
 from kivy.uix.screenmanager import Screen, ScreenManager
 from kivy.uix.popup import Popup
 from kivy.core.window import Window
-import json, os
+import json, os, sys
 from datetime import datetime, timedelta
 
-ARQ = "timeruser_config.json"
+# --- CORRIGIDO: USA PASTA CERTA QUE O SERVIÇO TAMBÉM LÊ ---
+try:
+    from android.storage import app_storage_path
+    PASTA = app_storage_path()
+except:
+    PASTA = os.getcwd()
+ARQ = os.path.join(PASTA, "timeruser_config.json")
+
 SENHA_MESTRE = "piramide"
 
 def salvar(d):
@@ -55,7 +62,6 @@ def voltar_para_frente():
         a.moveTaskToFront(a.getTaskId(), 0)
     except: pass
 
-# --- NOVO: BATERIA ---
 def is_ignoring_battery():
     if not ANDROID: return True
     try:
@@ -82,38 +88,38 @@ def pedir_bateria_irrestrita():
         except:
             pass
 
-# --- TELA 1: CONFIG - CORRIGIDA CENTRALIZADA ---
+def iniciar_servico():
+    if not ANDROID: return
+    try:
+        activity = PythonActivity.mActivity
+        intent = Intent(activity, autoclass('org.kivy.android.PythonService'))
+        intent.putExtra("serviceEntrypoint", "service/main.py")
+        intent.putExtra("androidArgument", "")
+        activity.startForegroundService(intent)
+        print("Serviço iniciado")
+    except Exception as e:
+        print(f"Erro serviço: {e}")
+
+# --- TELA 1: CONFIG ---
 class TelaConfig(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         cfg = carregar()
         self.ja_autenticado = False
-
         root = BoxLayout(orientation='vertical', padding=10, spacing=5)
-
-        # TOPO - BEM EM CIMA CENTRALIZADO
         topo = BoxLayout(orientation='vertical', size_hint_y=None, height=85, spacing=2)
         topo.add_widget(Label(text="Corange Software", font_size='24sp', bold=True, color=(1,0.5,0,1), size_hint_y=None, height=40, halign='center'))
         topo.add_widget(Label(text="Whatsapp/Pix 51993359782", font_size='14sp', bold=True, color=(0.2,1,0.2,1), size_hint_y=None, height=25, halign='center'))
         root.add_widget(topo)
-
-        # BOTÃO DE BATERIA - APARECE NA INSTALAÇÃO
         self.btn_bateria = Button(text="🔋 CLIQUE AQUI: Ativar em 2º plano", background_color=(1,0.3,0.3,1), size_hint_y=None, height=55, bold=True)
         self.btn_bateria.bind(on_release=lambda x: self.ativar_bateria())
         root.add_widget(self.btn_bateria)
-        # Checa depois de 1 segundo se já está liberado
         Clock.schedule_once(lambda dt: self.checar_bateria(), 1)
-
-        # EMPURRA PRO MEIO - CIMA
         root.add_widget(Label(size_hint_y=0.25))
-
-        # MEIO DA TELA - BOTÕES E CAMPO DE HORÁRIO
         centro = BoxLayout(orientation='vertical', spacing=12, padding=[20,0,20,0], size_hint_y=None)
         centro.bind(minimum_height=centro.setter('height'))
-
         centro.add_widget(Label(text="Timer User", font_size='32sp', bold=True, size_hint_y=None, height=50))
         centro.add_widget(Label(text="Faixa de tempo permitida:", bold=True, size_hint_y=None, height=30))
-
         horarios = BoxLayout(size_hint_y=None, height=50, spacing=10)
         self.txt_inicio = TextInput(text=cfg.get("inicio","06:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.35)
         self.txt_fim = TextInput(text=cfg.get("fim","23:30"), multiline=False, halign='center', font_size='18sp', size_hint_x=0.35)
@@ -122,32 +128,24 @@ class TelaConfig(Screen):
         horarios.add_widget(Label(text="Fim:", size_hint_x=0.2))
         horarios.add_widget(self.txt_fim)
         centro.add_widget(horarios)
-
         centro.add_widget(Label(text="Ex: Inicio 07:00  Fim 13:00 = liberado das 7h às 13h", font_size='11sp', color=(0.8,0.8,0.8,1), size_hint_y=None, height=20))
-
         box1 = BoxLayout(size_hint_y=None, height=40)
         self.chk_internet = CheckBox(active=cfg.get("internet", True), size_hint_x=0.2)
         box1.add_widget(self.chk_internet)
         box1.add_widget(Label(text="Desabilitar Internet no bloqueio"))
         centro.add_widget(box1)
-
         box2 = BoxLayout(size_hint_y=None, height=40)
         self.chk_aviso = CheckBox(active=cfg.get("aviso", True), size_hint_x=0.2)
         box2.add_widget(self.chk_aviso)
         box2.add_widget(Label(text="Mostrar tela 'Hora de dormir!'"))
         centro.add_widget(box2)
-
         btn = Button(text="SALVAR E INICIAR", background_color=(0.15,0.6,0.15,1), size_hint_y=None, height=60, bold=True)
         btn.bind(on_release=self.iniciar)
         centro.add_widget(btn)
-
         btn2 = Button(text="Alterar faixa de tempo", background_color=(0.2,0.5,0.8,1), size_hint_y=None, height=50)
         btn2.bind(on_release=self.pedir_senha)
         centro.add_widget(btn2)
-
         root.add_widget(centro)
-
-        # EMPURRA PRO MEIO - BAIXO
         root.add_widget(Label(size_hint_y=0.35))
         self.add_widget(root)
 
@@ -161,7 +159,6 @@ class TelaConfig(Screen):
 
     def ativar_bateria(self, *a):
         pedir_bateria_irrestrita()
-        # Checa de novo depois que voltar
         Clock.schedule_once(lambda dt: self.checar_bateria(), 2)
 
     def iniciar(self, *a):
@@ -174,15 +171,7 @@ class TelaConfig(Screen):
             "bloqueio_tela": True,
             "setup_concluido": True
         })
-        try:
-            from jnius import autoclass
-            PythonActivity = autoclass('org.kivy.android.PythonActivity')
-            Intent = autoclass('android.content.Intent')
-            activity = PythonActivity.mActivity
-            intent = Intent(activity, autoclass('org.kivy.android.PythonService'))
-            intent.putExtra("serviceEntrypoint", "service/main.py")
-            activity.startForegroundService(intent)
-        except: pass
+        iniciar_servico()
         self.manager.verificar_horario()
 
     def pedir_senha(self, *a):
@@ -208,7 +197,7 @@ class TelaConfig(Screen):
     def on_enter(self):
         self.checar_bateria()
 
-# --- TELA 2: BLOQUEIO ---
+# --- TELA 2: BLOQUEIO - AGORA NÃO DEIXA FECHAR ---
 class TelaSleep(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -232,9 +221,16 @@ class TelaSleep(Screen):
         self.tempo = 300
         self.campo.text = ""; self.erro.text = ""
         if self.ev1: self.ev1.cancel()
-        self.ev1 = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.5)
+        # CORRIGIDO: 0.3s em vez de 0.5s - traz pra frente mais rápido
+        self.ev1 = Clock.schedule_interval(lambda dt: voltar_para_frente(), 0.3)
         if self.ev2: self.ev2.cancel()
         self.ev2 = Clock.schedule_interval(self.contagem, 1)
+        # Trava tela ligada
+        try:
+            if ANDROID:
+                a = PythonActivity.mActivity
+                a.getWindow().addFlags(128) # FLAG_KEEP_SCREEN_ON
+        except: pass
 
     def on_leave(self):
         if self.ev1: self.ev1.cancel()
@@ -246,7 +242,10 @@ class TelaSleep(Screen):
         self.lbl.text = f"Hora de dormir!\nDesligando em {m}:{s:02d}"
         if self.tempo <= 0:
             Window.clearcolor = (0,0,0,1)
-            return False
+            # Mantém bloqueado mesmo depois de 5 min, não libera sozinho
+            self.lbl.text = "DISPOSITIVO BLOQUEADO\nDigite a senha piramide"
+            self.tempo = 1 # trava em 0
+            return True
         return True
 
     def checar(self, *a):
@@ -278,9 +277,14 @@ class Gerenciador(ScreenManager):
         self.liberado_ate = None
         Window.bind(on_keyboard=self.bloquear_voltar)
         Clock.schedule_interval(lambda dt: self.verificar_horario(), 2)
+        # CORRIGIDO: Se já tava configurado, já inicia serviço ao abrir app
+        cfg = carregar()
+        if cfg.get("setup_concluido"):
+            Clock.schedule_once(lambda dt: iniciar_servico(), 1)
 
     def bloquear_voltar(self, window, key, *args):
-        if key in (27, 82) and self.current == "sleep":
+        # 27 = Voltar, 82 = Menu, 3 = Home (tentativa)
+        if key in (27, 82, 3) and self.current == "sleep":
             voltar_para_frente(); return True
         return False
 
@@ -302,7 +306,6 @@ class Gerenciador(ScreenManager):
 
 class TimerUserApp(App):
     def build(self):
-        # Pede permissão de notificação no Android 13+
         try:
             from android.permissions import request_permissions, Permission
             request_permissions([Permission.POST_NOTIFICATIONS])
@@ -310,9 +313,16 @@ class TimerUserApp(App):
             pass
         return Gerenciador()
     def on_pause(self):
+        # CORRIGIDO: Se tiver na tela de bloqueio, volta na hora
         if self.root and self.root.current == "sleep":
-            Clock.schedule_once(lambda dt: voltar_para_frente(), 0.1)
+            Clock.schedule_once(lambda dt: voltar_para_frente(), 0.05)
+            # Não deixa o Android pausar de verdade
+            return True
         return True
+    def on_resume(self):
+        # Se voltar e era pra estar bloqueado, volta pro bloqueio
+        if self.root:
+            self.root.verificar_horario()
 
 if __name__ == "__main__":
     TimerUserApp().run()
