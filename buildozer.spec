@@ -4,7 +4,7 @@ package.name = timeruser
 package.domain = org
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,mp3,wav,json,xml
-version = 1.5
+version = 1.6
 requirements = python3,kivy==2.3.0,pyjnius
 orientation = portrait
 fullscreen = 0
@@ -18,17 +18,17 @@ android.archs = arm64-v8a,armeabi-v7a
 p4a.branch = v2024.01.21
 p4a.bootstrap = sdl2
 
-# CORREÇÃO: adicionei RECEIVE_BOOT_COMPLETED + BIND_DEVICE_ADMIN
-android.permissions = INTERNET, RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, REORDER_TASKS, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, SCHEDULE_EXACT_ALARM, BIND_DEVICE_ADMIN
+android.permissions = INTERNET, RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, REORDER_TASKS, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, BIND_DEVICE_ADMIN
 
 android.add_src = java/
 android.add_resources = templates/
 
-# CORREÇÃO: Registro do Boot + Admin no Manifest - ISSO QUE FALTAVA
-android.manifest.additions = <receiver android:name="org.timeruser.BootReceiver" android:enabled="true" android:exported="true"><intent-filter android:priority="1000"><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/></intent-filter></receiver><receiver android:name="org.timeruser.TimerAdminReceiver" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true"><meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" /><intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter></receiver>
+# CORRIGIDO: Nome certo TimerBootReceiver
+android.manifest.additions = <receiver android:name="org.timeruser.TimerBootReceiver" android:enabled="true" android:exported="true"><intent-filter android:priority="1000"><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/></intent-filter></receiver><receiver android:name="org.timeruser.TimerAdminReceiver" android:permission="android.permission.BIND_DEVICE_ADMIN" android:exported="true"><meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" /><intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter></receiver>
 
+# CORRIGIDO: foreground + sticky = fica em segundo plano mesmo fechando
 services = timeruser:service/main.py:foreground:sticky
-android.foreground_service_types = specialUse
+android.foreground_service_types = dataSync
 android.allow_backup = False
 android.wakelock = True
 
