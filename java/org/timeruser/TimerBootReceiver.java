@@ -3,6 +3,7 @@ package org.timeruser;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import org.kivy.android.PythonService;
 
 public class TimerBootReceiver extends BroadcastReceiver {
@@ -14,7 +15,6 @@ public class TimerBootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
             "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
 
-            // 1 - Liga o serviço em segundo plano (o que você já tinha)
             Intent serviceIntent = new Intent(context, PythonService.class);
             serviceIntent.putExtra("androidPrivate", context.getPackageName());
             serviceIntent.putExtra("androidArgument", context.getFilesDir().getAbsolutePath());
@@ -22,20 +22,19 @@ public class TimerBootReceiver extends BroadcastReceiver {
             serviceIntent.putExtra("pythonHome", context.getFilesDir().getAbsolutePath() + "/app");
             serviceIntent.putExtra("pythonPath", context.getFilesDir().getAbsolutePath() + "/app:" + context.getFilesDir().getAbsolutePath() + "/app/lib");
             serviceIntent.putExtra("serviceTitle", "Timer User");
-            serviceIntent.putExtra("serviceDescription", "Proteção ativa");
+            serviceIntent.putExtra("serviceDescription", "Proteção ativa - Toque para abrir");
 
             try {
-                context.startForegroundService(serviceIntent);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(serviceIntent);
+                } else {
+                    context.startService(serviceIntent);
+                }
             } catch (Exception e) {
                 try { context.startService(serviceIntent); } catch (Exception ignored) {}
             }
-
-            // 2 - ABRE A TELA DO APP - ISSO QUE FALTAVA
-            try {
-                Intent activityIntent = new Intent(context, org.kivy.android.PythonActivity.class);
-                activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                context.startActivity(activityIntent);
-            } catch (Exception ignored) {}
+            // SEM startActivity aqui! O Android bloqueia.
+            // A tela de bloqueio vai ser mostrada pelo service/main.py com overlay
         }
     }
 }
