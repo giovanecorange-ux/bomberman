@@ -12,7 +12,8 @@ try:
 except:
     ANDROID = False
 
-PACOTE = "org.timeruser.timeruser"
+# CORRIGIDO: pacote real do buildozer.spec = org.corange.timeruser
+PACOTE = "org.corange.timeruser"
 
 def get_context():
     if not ANDROID: return None
@@ -82,7 +83,6 @@ if ANDROID:
             NotificationBuilder = autoclass('android.app.Notification$Builder')
             NotificationChannel = autoclass('android.app.NotificationChannel')
             NotificationManager = autoclass('android.app.NotificationManager')
-            # Cria canal pra Android 8+
             try:
                 manager = service.getSystemService(Context.NOTIFICATION_SERVICE)
                 channel = NotificationChannel("timer_channel", "TimerUser", NotificationManager.IMPORTANCE_LOW)
