@@ -1,4 +1,4 @@
-# service/main.py - CORRIGIDO COM HORARIO + PACOTE CERTO
+# service/main.py - CORRIGIDO FINAL
 import time, json, os
 from datetime import datetime
 
@@ -12,7 +12,6 @@ try:
 except:
     ANDROID = False
 
-# CORRIGIDO: pacote real do Buildozer = domain + name
 PACOTE = "org.timeruser.timeruser"
 
 def get_context():
@@ -33,9 +32,7 @@ def get_arq():
         if ctx is not None:
             try:
                 files = ctx.getFilesDir().getAbsolutePath()
-                for p in [os.path.join(files, "app", "timeruser_config.json"),
-                          os.path.join(files, "timeruser_config.json")]:
-                    if os.path.exists(p): return p
+                # MESMO CAMINHO DO main.py
                 return os.path.join(files, "app", "timeruser_config.json")
             except: pass
     return "timeruser_config.json"
@@ -61,9 +58,11 @@ def trazer_app():
         if ctx is None: return
         intent = ctx.getPackageManager().getLaunchIntentForPackage(PACOTE)
         if intent:
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP)
             ctx.startActivity(intent)
-    except Exception as e: print(e)
+            print("Service: trouxe app pra frente")
+    except Exception as e:
+        print(f"trazer_app erro: {e}")
 
 def set_wifi(ativar):
     if not ANDROID: return
@@ -73,21 +72,33 @@ def set_wifi(ativar):
         wifi.setWifiEnabled(ativar)
     except: pass
 
+# --- FOREGROUND CORRIGIDO ---
 if ANDROID:
     try:
         service = PythonService.mService
-        # Tenta com notificação, se falhar tenta sem
         try:
             service.startForeground(1, service.getNotification())
         except:
-            from jnius import autoclass
             NotificationBuilder = autoclass('android.app.Notification$Builder')
-            service.startForeground(1, NotificationBuilder(service).build())
+            NotificationChannel = autoclass('android.app.NotificationChannel')
+            NotificationManager = autoclass('android.app.NotificationManager')
+            # Cria canal pra Android 8+
+            try:
+                manager = service.getSystemService(Context.NOTIFICATION_SERVICE)
+                channel = NotificationChannel("timer_channel", "TimerUser", NotificationManager.IMPORTANCE_LOW)
+                manager.createNotificationChannel(channel)
+                builder = NotificationBuilder(service, "timer_channel")
+            except:
+                builder = NotificationBuilder(service)
+            builder.setContentTitle("TimerUser ativo")
+            builder.setContentText("Controlando horário em segundo plano")
+            builder.setOngoing(True)
+            service.startForeground(1, builder.build())
         print("Service: startForeground OK")
     except Exception as e:
         print(f"Service foreground erro: {e}")
 
-print("TimerUser Service COM HORARIO INICIADO")
+print("TimerUser Service INICIADO")
 
 ultimo = None
 while True:
@@ -107,9 +118,9 @@ while True:
                 trazer_app()
             else:
                 if cfg.get("internet", True): set_wifi(True)
-        # Se já está bloqueado, continua forçando o app pra frente a cada 10s
         elif estado == "bloqueado":
+            # FORÇA A CADA 5s - NÃO DEIXA FECHAR A TELA
             trazer_app()
     except Exception as e:
         print(f"Erro Service: {e}")
-    time.sleep(10)
+    time.sleep(5)
