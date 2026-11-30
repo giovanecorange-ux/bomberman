@@ -1,4 +1,4 @@
-# service/main.py - VERSÃO SIMPLIFICADA
+# service/main.py - CORRIGIDO COM HORARIO
 import time, json, os
 from datetime import datetime
 
@@ -30,7 +30,6 @@ def get_arq():
         if ctx is not None:
             try:
                 files = ctx.getFilesDir().getAbsolutePath()
-                # Procura nos 2 lugares, app e service usam o mesmo arquivo agora
                 for p in [os.path.join(files, "app", "timeruser_config.json"),
                           os.path.join(files, "timeruser_config.json")]:
                     if os.path.exists(p): return p
@@ -44,8 +43,14 @@ def carregar():
         try:
             with open(arq, "r") as f: return json.load(f)
         except: pass
-    # Padrão simplificado - sem horário, só ATIVO
-    return {"internet": True, "aviso": True, "ativo": False}
+    # Padrão IGUAL ao main.py novo
+    return {"inicio": "06:30", "fim": "23:30", "internet": True, "aviso": True, "ativo": False, "bloqueio_tela": True, "setup_concluido": False}
+
+def is_fora_horario(inicio, fim, agora):
+    if inicio <= fim:
+        return not (inicio <= agora <= fim)
+    else:
+        return not (agora >= inicio or agora <= fim)
 
 def trazer_app():
     if not ANDROID: return
@@ -66,33 +71,33 @@ def set_wifi(ativar):
         wifi.setWifiEnabled(ativar)
     except: pass
 
-# --- ISSO QUE FAZ FICAR EM SEGUNDO PLANO ---
+# Fica em segundo plano
 if ANDROID:
     try:
         service = PythonService.mService
-        # Cria notificação fixa "Proteção ativa"
         service.startForeground(1, service.getNotification())
-        print("Service: startForeground OK - não vai morrer")
+        print("Service: startForeground OK")
     except Exception as e:
         print(f"Service foreground erro: {e}")
 
-print("TimerUser Service SIMPLIFICADO INICIADO")
+print("TimerUser Service COM HORARIO INICIADO")
 
 ultimo = None
 while True:
     try:
         cfg = carregar()
-        # Só funciona depois que apertar INICIAR na tela de config
-        if not cfg.get("ativo", False):
+        # Só depois de apertar INICIAR CONFIGURAÇÃO
+        if not cfg.get("setup_concluido", False):
             time.sleep(15)
             continue
 
-        # SIMPLIFICADO: se ativo = True, sempre bloqueia quando o app não está na frente
-        # O desbloqueio é pela senha "piramide" na tela de bloqueio
-        estado = "bloqueado" if cfg.get("aviso", True) else "liberado"
+        agora = datetime.now().strftime("%H:%M")
+        fora = is_fora_horario(cfg.get("inicio","06:30"), cfg.get("fim","23:30"), agora)
+        # CORRIGIDO: só bloqueia se estiver fora do horário E bloqueio ligado
+        estado = "bloqueado" if (fora and cfg.get("bloqueio_tela", True)) else "liberado"
 
         if estado != ultimo:
-            print(f"Service: {estado} - {datetime.now().strftime('%H:%M')}")
+            print(f"Service: {estado} - {agora}")
             ultimo = estado
             if estado == "bloqueado":
                 if cfg.get("internet", True): set_wifi(False)
