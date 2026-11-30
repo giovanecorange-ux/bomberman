@@ -43,8 +43,7 @@ def carregar():
         try:
             with open(arq, "r") as f: return json.load(f)
         except: pass
-    # Padrão IGUAL ao main.py novo
-    return {"inicio": "06:30", "fim": "23:30", "internet": True, "aviso": True, "ativo": False, "bloqueio_tela": True, "setup_concluido": False}
+    return {"inicio": "06:30", "fim": "23:30", "internet": True, "aviso": True, "ativo": True, "bloqueio_tela": True, "setup_concluido": False}
 
 def is_fora_horario(inicio, fim, agora):
     if inicio <= fim:
@@ -71,7 +70,6 @@ def set_wifi(ativar):
         wifi.setWifiEnabled(ativar)
     except: pass
 
-# Fica em segundo plano
 if ANDROID:
     try:
         service = PythonService.mService
@@ -86,16 +84,12 @@ ultimo = None
 while True:
     try:
         cfg = carregar()
-        # Só depois de apertar INICIAR CONFIGURAÇÃO
         if not cfg.get("setup_concluido", False):
             time.sleep(15)
             continue
-
         agora = datetime.now().strftime("%H:%M")
         fora = is_fora_horario(cfg.get("inicio","06:30"), cfg.get("fim","23:30"), agora)
-        # CORRIGIDO: só bloqueia se estiver fora do horário E bloqueio ligado
         estado = "bloqueado" if (fora and cfg.get("bloqueio_tela", True)) else "liberado"
-
         if estado != ultimo:
             print(f"Service: {estado} - {agora}")
             ultimo = estado
