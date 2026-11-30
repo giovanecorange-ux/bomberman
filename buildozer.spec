@@ -8,9 +8,8 @@ version = 1.7
 requirements = python3,kivy==2.3.0,pyjnius
 orientation = portrait
 fullscreen = 0
-# Se não tem icon.png, comenta as 2 linhas de baixo
-# icon.filename = %(source.dir)s/icon.png
-# presplash.filename = %(source.dir)s/icon.png
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/icon.png
 android.api = 33
 android.minapi = 24
 android.ndk = 25b
