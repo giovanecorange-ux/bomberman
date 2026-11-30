@@ -34,6 +34,9 @@ try:
     from jnius import autoclass
     PythonActivity = autoclass('org.kivy.android.PythonActivity')
     Context = autoclass('android.content.Context')
+    Intent = autoclass('android.content.Intent')
+    Settings = autoclass('android.provider.Settings')
+    Uri = autoclass('android.net.Uri')
     ANDROID = True
 except:
     ANDROID = False
@@ -52,6 +55,33 @@ def voltar_para_frente():
         a.moveTaskToFront(a.getTaskId(), 0)
     except: pass
 
+# --- NOVO: BATERIA ---
+def is_ignoring_battery():
+    if not ANDROID: return True
+    try:
+        context = PythonActivity.mActivity
+        pm = context.getSystemService(Context.POWER_SERVICE)
+        return pm.isIgnoringBatteryOptimizations(context.getPackageName())
+    except:
+        return False
+
+def pedir_bateria_irrestrita():
+    if not ANDROID: return
+    try:
+        context = PythonActivity.mActivity
+        intent = Intent()
+        intent.setAction(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+        intent.setData(Uri.parse(f"package:{context.getPackageName()}"))
+        context.startActivity(intent)
+    except:
+        try:
+            context = PythonActivity.mActivity
+            intent2 = Intent()
+            intent2.setAction(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            context.startActivity(intent2)
+        except:
+            pass
+
 # --- TELA 1: CONFIG - CORRIGIDA CENTRALIZADA ---
 class TelaConfig(Screen):
     def __init__(self, **kw):
@@ -66,6 +96,13 @@ class TelaConfig(Screen):
         topo.add_widget(Label(text="Corange Software", font_size='24sp', bold=True, color=(1,0.5,0,1), size_hint_y=None, height=40, halign='center'))
         topo.add_widget(Label(text="Whatsapp/Pix 51993359782", font_size='14sp', bold=True, color=(0.2,1,0.2,1), size_hint_y=None, height=25, halign='center'))
         root.add_widget(topo)
+
+        # BOTÃO DE BATERIA - APARECE NA INSTALAÇÃO
+        self.btn_bateria = Button(text="🔋 CLIQUE AQUI: Ativar em 2º plano", background_color=(1,0.3,0.3,1), size_hint_y=None, height=55, bold=True)
+        self.btn_bateria.bind(on_release=lambda x: self.ativar_bateria())
+        root.add_widget(self.btn_bateria)
+        # Checa depois de 1 segundo se já está liberado
+        Clock.schedule_once(lambda dt: self.checar_bateria(), 1)
 
         # EMPURRA PRO MEIO - CIMA
         root.add_widget(Label(size_hint_y=0.25))
@@ -114,6 +151,19 @@ class TelaConfig(Screen):
         root.add_widget(Label(size_hint_y=0.35))
         self.add_widget(root)
 
+    def checar_bateria(self, *a):
+        if is_ignoring_battery():
+            self.btn_bateria.text = "✅ 2º plano ATIVADO - Timer não vai fechar"
+            self.btn_bateria.background_color = (0.2,0.8,0.2,1)
+        else:
+            self.btn_bateria.text = "🔋 CLIQUE AQUI: Ativar em 2º plano"
+            self.btn_bateria.background_color = (1,0.3,0.3,1)
+
+    def ativar_bateria(self, *a):
+        pedir_bateria_irrestrita()
+        # Checa de novo depois que voltar
+        Clock.schedule_once(lambda dt: self.checar_bateria(), 2)
+
     def iniciar(self, *a):
         salvar({
             "inicio": self.txt_inicio.text.strip() or "06:30",
@@ -156,7 +206,7 @@ class TelaConfig(Screen):
         popup.open()
 
     def on_enter(self):
-        pass
+        self.checar_bateria()
 
 # --- TELA 2: BLOQUEIO ---
 class TelaSleep(Screen):
@@ -251,7 +301,14 @@ class Gerenciador(ScreenManager):
         except: pass
 
 class TimerUserApp(App):
-    def build(self): return Gerenciador()
+    def build(self):
+        # Pede permissão de notificação no Android 13+
+        try:
+            from android.permissions import request_permissions, Permission
+            request_permissions([Permission.POST_NOTIFICATIONS])
+        except:
+            pass
+        return Gerenciador()
     def on_pause(self):
         if self.root and self.root.current == "sleep":
             Clock.schedule_once(lambda dt: voltar_para_frente(), 0.1)
