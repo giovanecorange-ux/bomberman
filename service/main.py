@@ -1,4 +1,4 @@
-# service/main.py - CORRIGIDO COM HORARIO
+# service/main.py - CORRIGIDO COM HORARIO + PACOTE CERTO
 import time, json, os
 from datetime import datetime
 
@@ -11,6 +11,9 @@ try:
     ANDROID = True
 except:
     ANDROID = False
+
+# CORRIGIDO: pacote real do Buildozer = domain + name
+PACOTE = "org.timeruser.timeruser"
 
 def get_context():
     if not ANDROID: return None
@@ -56,9 +59,9 @@ def trazer_app():
     try:
         ctx = get_context()
         if ctx is None: return
-        intent = ctx.getPackageManager().getLaunchIntentForPackage("org.timeruser")
+        intent = ctx.getPackageManager().getLaunchIntentForPackage(PACOTE)
         if intent:
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP)
             ctx.startActivity(intent)
     except Exception as e: print(e)
 
@@ -73,7 +76,13 @@ def set_wifi(ativar):
 if ANDROID:
     try:
         service = PythonService.mService
-        service.startForeground(1, service.getNotification())
+        # Tenta com notificação, se falhar tenta sem
+        try:
+            service.startForeground(1, service.getNotification())
+        except:
+            from jnius import autoclass
+            NotificationBuilder = autoclass('android.app.Notification$Builder')
+            service.startForeground(1, NotificationBuilder(service).build())
         print("Service: startForeground OK")
     except Exception as e:
         print(f"Service foreground erro: {e}")
@@ -85,7 +94,7 @@ while True:
     try:
         cfg = carregar()
         if not cfg.get("setup_concluido", False):
-            time.sleep(15)
+            time.sleep(10)
             continue
         agora = datetime.now().strftime("%H:%M")
         fora = is_fora_horario(cfg.get("inicio","06:30"), cfg.get("fim","23:30"), agora)
@@ -98,6 +107,9 @@ while True:
                 trazer_app()
             else:
                 if cfg.get("internet", True): set_wifi(True)
+        # Se já está bloqueado, continua forçando o app pra frente a cada 10s
+        elif estado == "bloqueado":
+            trazer_app()
     except Exception as e:
         print(f"Erro Service: {e}")
-    time.sleep(15)
+    time.sleep(10)
