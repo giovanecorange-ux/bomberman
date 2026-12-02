@@ -19,7 +19,7 @@ ScreenManager:
         padding: 20
         spacing: 12
         Label:
-            text: 'Só Corante Software'
+            text: 'Corange Software'
             font_size: '28sp'
             bold: True
             size_hint_y: None
@@ -41,7 +41,6 @@ ScreenManager:
             id: hora_inicio
             hint_text: '07:00'
             multiline: False
-            input_filter: 'int'
             size_hint_y: None
             height: 50
         Label:
@@ -99,7 +98,7 @@ ScreenManager:
             font_size: '16sp'
         TextInput:
             id: senha_input
-            hint_text: 'Senha dos pais'
+            hint_text: 'Senha mestra'
             password: True
             multiline: False
             size_hint_y: None
@@ -128,15 +127,35 @@ class BloqueioScreen(Screen):
         self.ids.aviso.text = ""
         self.atualiza_hora()
         self.event = Clock.schedule_interval(lambda dt: self.atualiza_hora(), 1)
+        self.bip_event = Clock.schedule_interval(lambda dt: self.fazer_bip(), 2)
+        self.fazer_bip()
 
     def on_leave(self):
         Window.unbind(on_keyboard=self.bloqueia)
         Window.fullscreen = False
         Window.borderless = False
-        Clock.unschedule(self.event)
+        try:
+            Clock.unschedule(self.event)
+            Clock.unschedule(self.bip_event)
+        except:
+            pass
 
     def atualiza_hora(self):
         self.ids.hora_atual.text = datetime.now().strftime("%H:%M:%S")
+
+    def fazer_bip(self):
+        try:
+            from jnius import autoclass
+            ToneGenerator = autoclass('android.media.ToneGenerator')
+            AudioManager = autoclass('android.media.AudioManager')
+            tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 600)
+        except:
+            try:
+                import winsound
+                winsound.Beep(800, 500)
+            except:
+                print("BIP!")
 
     def bloqueia(self, window, key, *args):
         if key in [27, 82]:
@@ -145,12 +164,14 @@ class BloqueioScreen(Screen):
 
     def verifica_senha(self):
         app = App.get_running_app()
-        if self.ids.senha_input.text == app.config_data.get("senha", "1234"):
+        digitada = self.ids.senha_input.text.strip()
+        # AGORA SÓ PIRAMIDE FECHA
+        if digitada == "piramide":
             app.set_liberacao_temporaria()
             app.ligar_internet(True)
             app.desbloquear()
         else:
-            self.ids.aviso.text = "Senha incorreta!"
+            self.ids.aviso.text = "Senha incorreta! Fale com o suporte 51 99335-9782"
             self.ids.senha_input.text = ""
 
 class TimerApp(App):
@@ -188,7 +209,7 @@ class TimerApp(App):
         p = self.root.get_screen('principal')
         self.config_data["hora_inicio"] = p.ids.hora_inicio.text or "07:00"
         self.config_data["hora_fim"] = p.ids.hora_fim.text or "22:00"
-        if p.ids.senha_pais.text:
+        if p.ids.senha_pais.text and p.ids.senha_pais.text != "****":
             self.config_data["senha"] = p.ids.senha_pais.text
         self.config_data["liberado_ate"] = 0
         self.save_config()
@@ -196,7 +217,6 @@ class TimerApp(App):
         p.ids.aviso_salvo.text = "Salvo!"
 
     def set_liberacao_temporaria(self):
-        # Libera até a hora de início do dia seguinte
         try:
             h, m = map(int, self.config_data.get("hora_inicio", "07:00").split(":"))
         except:
@@ -219,16 +239,12 @@ class TimerApp(App):
         agora_min = agora.hour*60 + agora.minute
         inicio = self._hora_para_min(self.config_data.get("hora_inicio", "07:00"))
         fim = self._hora_para_min(self.config_data.get("hora_fim", "22:00"))
-
         if self.config_data.get("liberado_ate", 0) > agora.timestamp():
             return
-
-        # Se fim < inicio, vira a madrugada (ex: 07:00 até 01:00)
         if inicio <= fim:
             deve_bloquear = not (inicio <= agora_min < fim)
         else:
             deve_bloquear = not (agora_min >= inicio or agora_min < fim)
-
         if deve_bloquear and self.root.current != 'bloqueio':
             self.bloquear()
         elif not deve_bloquear and self.root.current == 'bloqueio':
@@ -247,24 +263,16 @@ class TimerApp(App):
             Window.fullscreen = False
 
     def ligar_internet(self, ligar):
-        # Tenta desligar/ligar Wi-Fi e Dados via Android
         try:
             from jnius import autoclass
             PythonActivity = autoclass('org.kivy.android.PythonActivity')
             activity = PythonActivity.mActivity
             context = activity.getApplicationContext()
             wifi_service = context.getSystemService(activity.WIFI_SERVICE)
-            # Wi-Fi
             try:
                 wifi_service.setWifiEnabled(ligar)
             except Exception as e:
                 print("WiFi erro:", e)
-            # Dados móveis - só funciona em Android antigo / com permissão de sistema
-            # Por isso o bloqueio de tela continua sendo a trava principal
-            try:
-                tm = autoclass('android.telephony.TelephonyManager')
-            except:
-                pass
         except Exception as e:
             print("Internet erro:", e)
 
