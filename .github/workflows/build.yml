@@ -1,6 +1,6 @@
-name: Build Timer User APK
+name: Build ADM Lar APK
 concurrency:
-  group: build-timeruser
+  group: build-admlar
   cancel-in-progress: true
 on:
   push:
@@ -31,17 +31,12 @@ jobs:
           pip install --upgrade pip setuptools
           pip install buildozer==1.5.0 Cython==0.29.33
 
-      - name: Verificar arquivos de proteção
+      - name: Verificar arquivos do ADM Lar
         run: |
-          echo "=== Verificando estrutura ==="
-          ls -R templates/ || echo "PASTA TEMPLATES NÃO ENCONTRADA!"
-          ls -R java/ || echo "PASTA JAVA NÃO ENCONTRADA!"
-          test -f templates/res/xml/accessibility_service_config.xml && echo "accessibility OK" || echo "FALTA accessibility_service_config.xml"
-          test -f templates/res/xml/device_admin.xml && echo "device_admin OK" || echo "FALTA device_admin.xml"
-          test -f templates/res/values/strings.xml && echo "strings OK" || echo "FALTA strings.xml"
-          test -f templates/AndroidManifest.xml && echo "manifest OK" || echo "FALTA AndroidManifest.xml"
-          ls -R service/ || echo "PASTA SERVICE NÃO ENCONTRADA!"
+          echo "=== Verificando estrutura ADM Lar ==="
           test -f main.py && echo "main.py OK" || echo "FALTA main.py!"
+          test -f buildozer.spec && echo "buildozer.spec OK" || echo "FALTA buildozer.spec!"
+          test -f icon.png && echo "icon.png OK" || echo "FALTA icon.png!"
 
       - name: Build APK
         env:
@@ -52,5 +47,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: timeruser-apk
+          name: admlar-apk
           path: bin/*.apk
