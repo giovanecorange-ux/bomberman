@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ico,db,txt
 source.exclude_exts = spec
 version = 1.0
-requirements = hostpython3==3.11.8,python3==3.11.8,kivy==2.3.1,sqlite3
+requirements = hostpython3==3.11.8,python3==3.11.8,kivy==2.3.1,sqlite3,android
 orientation = portrait
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/icon.png
