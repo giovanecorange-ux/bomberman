@@ -18,8 +18,6 @@ source.exclude_exts = spec
 
 # Versão do app
 version = 1.0
-version.regex = __version__ = ['"](.*)['"]
-version.filename = %(source.dir)s/main.py
 
 # O que o app precisa pra rodar, Giovane
 requirements = python3,kivy,sqlite3
