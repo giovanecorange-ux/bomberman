@@ -1,31 +1,54 @@
 [app]
-title = Timer User
-package.name = timeruser
-package.domain = org.corange
+
+# Nome que vai aparecer no celular, Giovane
+title = ADM Lar
+
+# Nome da pasta do app
+package.name = admlar
+
+# Pacote do app - tem que ser único, Giovane
+package.domain = org.corange.admlar
+
+# De onde vem o código
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,mp3,wav,json,xml
-version = 1.7
-requirements = python3,kivy==2.3.0,pyjnius
+
+# Arquivos que vão junto pro celular, Giovane
+source.include_exts = py,png,jpg,kv,atlas,ico,db,txt
+source.exclude_exts = spec
+
+# Versão do app
+version = 1.0
+version.regex = __version__ = ['"](.*)['"]
+version.filename = %(source.dir)s/main.py
+
+# O que o app precisa pra rodar, Giovane
+requirements = python3,kivy,sqlite3
+
+# Orientação do celular - de pé, Giovane
 orientation = portrait
-fullscreen = 0
+
+# Ícone do ADM Lar, Giovane
 icon.filename = %(source.dir)s/icon.png
+
+# Presplash - a tela que aparece enquanto abre
 presplash.filename = %(source.dir)s/icon.png
+
+# Permissões - não precisa de internet, Giovane
+android.permissions = INTERNET
+
+# API do Android
 android.api = 33
-android.minapi = 24
+android.minapi = 21
 android.ndk = 25b
-android.accept_sdk_license = True
-android.archs = arm64-v8a
-p4a.branch = v2024.01.21
-p4a.bootstrap = sdl2
+android.sdk = 33
 
-android.permissions = INTERNET, RECEIVE_BOOT_COMPLETED, SYSTEM_ALERT_WINDOW, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_STATE, FOREGROUND_SERVICE, FOREGROUND_SERVICE_DATA_SYNC, POST_NOTIFICATIONS, REORDER_TASKS, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+# Arquitetura - a maioria dos celulares, Giovane
+android.archs = arm64-v8a,armeabi-v7a
 
-# CORRIGIDO: nome do serviço tem que ser igual nos 2 arquivos
-services = TimerService:service/main.py:foreground
-android.foreground_service_types = dataSync
-android.allow_backup = False
-android.wakelock = True
+# Pra não dar erro de memória, Giovane
+android.allow_backup = True
 
 [buildozer]
+
 log_level = 2
 warn_on_root = 1
