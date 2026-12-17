@@ -33,8 +33,8 @@ jobs:
         run: |
           sudo apt update
           sudo apt install -y zip unzip python3-pip autoconf libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev libltdl-dev lld
-          pip install --upgrade pip setuptools
-          pip install buildozer==1.5.0 Cython==0.29.33
+          pip install pip==24.0 setuptools Cython==0.29.36
+          pip install buildozer==1.5.0
 
       - name: Verificar arquivos do ADM Lar
         run: |
@@ -47,7 +47,9 @@ jobs:
         env:
           P4A_NUM_PROCS: '2'
           P4A_ACCEPT_SDK_LICENSE: '1'
+          P4A_PIP_VERSION: '24.0'
         run: |
+          buildozer android clean
           yes | buildozer -v android debug
 
       - name: Upload APK
