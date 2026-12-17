@@ -49,7 +49,6 @@ jobs:
           P4A_ACCEPT_SDK_LICENSE: '1'
           P4A_PIP_VERSION: '24.0'
         run: |
-          buildozer android clean
           yes | buildozer -v android debug
 
       - name: Upload APK
