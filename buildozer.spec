@@ -19,8 +19,8 @@ source.exclude_exts = spec
 # Versão do app
 version = 1.0
 
-# O que o app precisa pra rodar, Giovane
-requirements = python3,kivy,sqlite3
+# O que o app precisa pra rodar, Giovane - TRAVADO NO PYTHON 3.11, GIOVANE
+requirements = python3==3.11.8,kivy==2.3.1,sqlite3
 
 # Orientação do celular - de pé, Giovane
 orientation = portrait
@@ -40,6 +40,7 @@ android.minapi = 21
 android.ndk = 25b
 android.sdk = 33
 android.sdk_build_tools_version = 33.0.2
+android.accept_sdk_license = True
 
 # Arquitetura - a maioria dos celulares, Giovane
 android.archs = arm64-v8a,armeabi-v7a
