@@ -34,11 +34,12 @@ presplash.filename = %(source.dir)s/icon.png
 # Permissões - não precisa de internet, Giovane
 android.permissions = INTERNET
 
-# API do Android
+# API do Android - TRAVADO pra não dar erro, Giovane
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
 android.sdk = 33
+android.sdk_build_tools_version = 33.0.2
 
 # Arquitetura - a maioria dos celulares, Giovane
 android.archs = arm64-v8a,armeabi-v7a
