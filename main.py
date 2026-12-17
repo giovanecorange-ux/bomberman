@@ -9,8 +9,18 @@ from kivy.uix.tabbedpanel import TabbedPanel, TabbedPanelItem
 import sqlite3
 import os
 from datetime import datetime
+from kivy.utils import platform
 
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "banco.db")
+# Onde fica o banco, Giovane - no celular tem que ser na pasta do app
+if platform == 'android':
+    try:
+        from android.storage import app_storage_path
+        DB = os.path.join(app_storage_path(), "banco.db")
+    except:
+        DB = os.path.join(os.path.expanduser("~"), "banco.db")
+else:
+    DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "banco.db")
+
 conn = sqlite3.connect(DB, check_same_thread=False)
 cur = conn.cursor()
 cur.execute("CREATE TABLE IF NOT EXISTS contas (id INTEGER PRIMARY KEY, nome TEXT, vencimento TEXT, valor REAL, pago INTEGER, mes_ano TEXT)")
@@ -125,7 +135,8 @@ class AbaContas(BoxLayout):
         self.lbl_sobra.text = f"Sobra do mês anterior: R$ {sobra:.2f}"
         self.lbl_resumo.text = f"A PAGAR: R$ {a_pagar:.2f}\nPAGO: R$ {pago:.2f}\nCompras: R$ {compras:.2f}\nSOBROU: R$ {sobrou:.2f}"
         self.lista.clear_widgets()
-        rows = cur.execute("SELECT * FROM contas WHERE mes_ano=?", (ma,)).fetchall()
+        # CORRIGIDO, GIOVANE: agora pega só 5 colunas, igual o for espera
+        rows = cur.execute("SELECT id, nome, vencimento, valor, pago FROM contas WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, nome, venc, val, pago_flag in rows:
             box = BoxLayout(size_hint_y=None, height=60, spacing=5)
             box.add_widget(Label(text=f"{nome}\nVence {venc} - R$ {val:.2f}", halign="left"))
@@ -188,7 +199,8 @@ class AbaCompras(BoxLayout):
     def atualizar(self):
         self.lista.clear_widgets()
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
-        rows = cur.execute("SELECT * FROM compras WHERE mes_ano=?", (ma,)).fetchall()
+        # CORRIGIDO, GIOVANE: agora pega só 4 colunas, igual o for espera
+        rows = cur.execute("SELECT id, item, valor, comprado FROM compras WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, item, val, comprado in rows:
             box = BoxLayout(size_hint_y=None, height=60, spacing=5)
             box.add_widget(Label(text=f"{item} - R$ {val:.2f}"))
