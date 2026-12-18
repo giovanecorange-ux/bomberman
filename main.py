@@ -48,11 +48,22 @@ def get_salario(m, a):
 
 def get_pago(m, a):
     ma = mes_ano_str(m,a)
-    return sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=1 AND mes_ano=?", (ma,)).fetchall()])
+    return sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=1 AND nome!='Compras' AND mes_ano=?", (ma,)).fetchall()])
 
 def get_compras(m, a):
     ma = mes_ano_str(m,a)
     return sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE comprado=1 AND mes_ano=?", (ma,)).fetchall()])
+
+def get_compras_total_lista(m, a):
+    ma = mes_ano_str(m,a)
+    return sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE mes_ano=?", (ma,)).fetchall()])
+
+def get_dinheiro_disponivel(m, a):
+    # Dinheiro que tem em mãos pra comprar = Salario + Sobra - Contas já PAGAS (sem Compras)
+    sal = get_salario(m, a)
+    sobra = get_sobra(m, a)
+    pago = get_pago(m, a)
+    return sal + sobra - pago
 
 def get_sobra(m, a):
     if m == 1:
@@ -66,6 +77,23 @@ def get_sobra(m, a):
         return 0
     sobra = sal - get_pago(pm, pa) - get_compras(pm, pa)
     return sobra if sobra > 0 else 0
+
+def sync_compras_conta(m, a):
+    # Cria / atualiza o item Compras dentro de contas com o valor já comprado
+    ma = mes_ano_str(m, a)
+    total_comprado = get_compras(m, a)
+    existe = cur.execute("SELECT id FROM contas WHERE nome='Compras' AND mes_ano=?", (ma,)).fetchone()
+    venc = f"20/{m:02d}/{a}"
+    if total_comprado > 0:
+        if existe:
+            cur.execute("UPDATE contas SET valor=?, vencimento=? WHERE id=?", (total_comprado, venc, existe[0]))
+        else:
+            cur.execute("INSERT INTO contas (nome, vencimento, valor, pago, mes_ano) VALUES (?,?,?,?,?)", ("Compras", venc, total_comprado, 0, ma))
+        conn.commit()
+    else:
+        if existe:
+            cur.execute("DELETE FROM contas WHERE id=?", (existe[0],))
+            conn.commit()
 
 # ================= BIP SONORO =================
 def criar_bip():
@@ -117,7 +145,6 @@ def tocar_bip(vezes=3):
         print(f"Toque notificacao: {e}")
 
 # ================= CAMPOS SIMPLES - SEM TRAVAR AO DIGITAR =================
-# Não formata enquanto digita. Só arruma quando você sai do campo.
 class DinheiroInput(TextInput):
     def __init__(self, **kwargs):
         kwargs['multiline'] = False
@@ -221,7 +248,7 @@ def mostrar_notificacao(titulo, mensagem):
 def verificar_alarmes_ao_abrir():
     hoje = datetime.now().date()
     amanha = hoje + timedelta(days=1)
-    rows = cur.execute("SELECT nome, vencimento, valor FROM contas WHERE pago=0").fetchall()
+    rows = cur.execute("SELECT nome, vencimento, valor FROM contas WHERE pago=0 AND nome!='Compras'").fetchall()
     tem_vencida = False
     tem_hoje = False
     for nome, venc, val in rows:
@@ -246,6 +273,7 @@ class AbaContas(BoxLayout):
         super().__init__(orientation="vertical", padding=10, spacing=8, **kwargs)
         self._trocando_mes = False
         self._ja_apitou = False
+        self.aba_compras = None
         self.lbl_titulo = Label(text="Dezembro / 2026", font_size=22, bold=True, color=(0.3,0.7,0.3,1), size_hint_y=None, height=40)
         self.add_widget(self.lbl_titulo)
         self.lbl_alarme = Label(text="", font_size=15, bold=True, size_hint_y=None, height=40)
@@ -304,23 +332,24 @@ class AbaContas(BoxLayout):
 
     def atualizar(self):
         m, a = mes_atual[0], ano_atual[0]
+        sync_compras_conta(m, a)
         self.lbl_titulo.text = f"{MESES[m-1]} / {a}"
         salario = self.entry_salario.get_valor_float() if hasattr(self.entry_salario, 'get_valor_float') else 0
         sobra = get_sobra(m, a)
         total = salario + sobra
         ma = mes_ano_str(m, a)
-        pago = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=1 AND mes_ano=?", (ma,)).fetchall()])
-        a_pagar = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=0 AND mes_ano=?", (ma,)).fetchall()])
+        pago = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=1 AND nome!='Compras' AND mes_ano=?", (ma,)).fetchall()])
+        a_pagar = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=0 AND nome!='Compras' AND mes_ano=?", (ma,)).fetchall()])
         compras = get_compras(m, a)
         sobrou = total - pago - compras
-        total = sobrou  # CORREÇÃO: TOTAL tem que ser igual ao SOBROU
+        total = sobrou
         self.lbl_total.text = f"TOTAL QUE VOCÊ TEM: R$ {fmt_br(total)}"
         self.lbl_sobra.text = f"Sobra do mês anterior: R$ {fmt_br(sobra)}"
         self.lbl_resumo.text = f"A PAGAR: R$ {fmt_br(a_pagar)}\nPAGO: R$ {fmt_br(pago)}\nCompras: R$ {fmt_br(compras)}\nSOBROU: R$ {fmt_br(sobrou)}"
         hoje = datetime.now().date()
         amanha = hoje + timedelta(days=1)
         alarmes = []
-        for nome_c, venc_c, val_c in cur.execute("SELECT nome, vencimento, valor FROM contas WHERE pago=0").fetchall():
+        for nome_c, venc_c, val_c in cur.execute("SELECT nome, vencimento, valor FROM contas WHERE pago=0 AND nome!='Compras'").fetchall():
             try:
                 dia, mes, ano = map(int, venc_c.split("/"))
                 data_venc = datetime(ano, mes, dia).date()
@@ -355,6 +384,13 @@ class AbaContas(BoxLayout):
             btn_del.bind(on_press=lambda btn, cid=id_c, n=nome, v=venc: self.excluir(cid, n, v))
             box.add_widget(btn_del)
             self.lista.add_widget(box)
+        # Atualiza o Dinheiro na tela de Compras também
+        if hasattr(self, 'aba_compras') and self.aba_compras is not None:
+            try:
+                # Evita loop: só atualiza o topo da Compras, não chama de volta Contas
+                self.aba_compras.atualizar_somente_topo()
+            except:
+                pass
 
     def adicionar_conta(self, btn):
         nome = self.entry_nome.text.strip()
@@ -401,6 +437,15 @@ class AbaCompras(BoxLayout):
         super().__init__(orientation="vertical", padding=10, spacing=8, **kwargs)
         self.aba_contas = aba_contas
         self.add_widget(Label(text="Lista de Compras", font_size=20, bold=True, size_hint_y=None, height=40))
+        # NOVO: Total em Dinheiro - do lado direito / topo da lista de compras
+        box_total = BoxLayout(size_hint_y=None, height=70, spacing=5)
+        self.lbl_dinheiro = Label(text="Dinheiro: R$ 0,00", font_size=15, bold=True)
+        self.lbl_total_compras = Label(text="Total Compras: R$ 0,00", font_size=15, bold=True)
+        self.lbl_resta = Label(text="Resta: R$ 0,00", font_size=15, bold=True, color=(0.3,0.9,0.3,1))
+        box_total.add_widget(self.lbl_dinheiro)
+        box_total.add_widget(self.lbl_total_compras)
+        box_total.add_widget(self.lbl_resta)
+        self.add_widget(box_total)
         self.entry_item = TextInput(hint_text="Ex: Arroz, Feijão", multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.entry_item)
         self.entry_valor = DinheiroInput(hint_text="Valor R$ - Ex: 22,50")
@@ -417,7 +462,18 @@ class AbaCompras(BoxLayout):
         self.add_widget(self.scroll)
         self.atualizar()
 
+    def atualizar_somente_topo(self):
+        m, a = mes_atual[0], ano_atual[0]
+        dinheiro = get_dinheiro_disponivel(m, a)
+        total_lista = get_compras_total_lista(m, a)
+        resta = dinheiro - total_lista
+        self.lbl_dinheiro.text = f"Dinheiro: R$ {fmt_br(dinheiro)}"
+        self.lbl_total_compras.text = f"Total Compras: R$ {fmt_br(total_lista)}"
+        self.lbl_resta.text = f"Resta: R$ {fmt_br(resta)}"
+        self.lbl_resta.color = (0.3,0.9,0.3,1) if resta >= 0 else (1,0.2,0.2,1)
+
     def atualizar(self):
+        self.atualizar_somente_topo()
         self.lista.clear_widgets()
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
         rows = cur.execute("SELECT id, item, valor, comprado FROM compras WHERE mes_ano=?", (ma,)).fetchall()
@@ -462,7 +518,6 @@ class AbaCompras(BoxLayout):
 class TelaPrincipal(BoxLayout):
     def __init__(self, **kwargs):
         super().__init__(orientation="vertical", **kwargs)
-        # Navegação de mês
         box_mes = BoxLayout(size_hint_y=None, height=50, spacing=5, padding=5)
         btn_ant = Button(text="< ANTERIOR")
         btn_ant.bind(on_press=lambda x: self.trocar_mes(-1))
@@ -474,6 +529,7 @@ class TelaPrincipal(BoxLayout):
 
         self.aba_contas = AbaContas()
         self.aba_compras = AbaCompras(self.aba_contas)
+        self.aba_contas.aba_compras = self.aba_compras
 
         tabs = TabbedPanel(do_default_tab=False)
         tab1 = TabbedPanelItem(text="Contas")
