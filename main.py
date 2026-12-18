@@ -1,4 +1,4 @@
-# ADM Lar - Corange - Versão Celular - #464 COMPLETA - LETRAS 2X + BOTÃO PAGAR NA COMPRAS
+# ADM Lar - Corange - Versão Celular - #465 COMPLETA - LETRAS 2X + BOTÃO PAGAR NA COMPRAS + SEM CESTINHO + SOBRE
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -25,7 +25,6 @@ conn = sqlite3.connect(DB, check_same_thread=False)
 cur = conn.cursor()
 cur.execute("CREATE TABLE IF NOT EXISTS contas (id INTEGER PRIMARY KEY, nome TEXT, vencimento TEXT, valor REAL, pago INTEGER, mes_ano TEXT)")
 cur.execute("CREATE TABLE IF NOT EXISTS compras (id INTEGER PRIMARY KEY, item TEXT, valor REAL, comprado INTEGER DEFAULT 0, mes_ano TEXT)")
-# NOVO: coluna pago na compras - se já existir, ignora o erro
 try:
     cur.execute("ALTER TABLE compras ADD COLUMN pago INTEGER DEFAULT 0")
     conn.commit()
@@ -38,7 +37,6 @@ MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto",
 mes_atual = [12]
 ano_atual = [2026]
 
-# SÓ MUDOU AQUI: letra menor pra caber mais na tela
 F_TITULO = 32
 F_TOTAL = 28
 F_MEDIA = 22
@@ -62,13 +60,14 @@ def get_pago(m, a):
     ma = mes_ano_str(m,a)
     return sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=1 AND nome!='Compras' AND mes_ano=?", (ma,)).fetchall()])
 
+# CORRIGIDO: agora só soma o que está PAGO. Se tirar o PAGO, desconta.
 def get_compras(m, a):
     ma = mes_ano_str(m,a)
-    return sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE comprado=1 AND mes_ano=?", (ma,)).fetchall()])
+    return sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE pago=1 AND mes_ano=?", (ma,)).fetchall()])
 
 def get_compras_total_lista(m, a):
-    ma = mes_ano_str(m,a)
-    return sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE mes_ano=?", (ma,)).fetchall()])
+    # Valor das Compras = só itens PAGOS
+    return get_compras(m, a)
 
 def get_dinheiro_disponivel(m, a):
     sal = get_salario(m, a)
@@ -94,9 +93,7 @@ def sync_compras_conta(m, a):
     total_comprado = get_compras(m, a)
     existe = cur.execute("SELECT id, pago FROM contas WHERE nome='Compras' AND mes_ano=?", (ma,)).fetchone()
     venc = f"20/{m:02d}/{a}"
-    # Se todos os itens comprados já estão pagos, a conta Compras fica PAGA também
-    total_pago_compras = sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE comprado=1 AND pago=1 AND mes_ano=?", (ma,)).fetchall()])
-    pago_compras = 1 if total_comprado > 0 and total_pago_compras >= total_comprado else 0
+    pago_compras = 1 if total_comprado > 0 else 0
     if total_comprado > 0:
         if existe:
             cur.execute("UPDATE contas SET valor=?, vencimento=?, pago=? WHERE id=?", (total_comprado, venc, pago_compras, existe[0]))
@@ -108,13 +105,11 @@ def sync_compras_conta(m, a):
             cur.execute("DELETE FROM contas WHERE id=?", (existe[0],))
             conn.commit()
 
-def sync_pago_compras_para_contas(m, a):
-    # Quando apertar PAGO na tela Contas na linha Compras, marca todos os itens como pagos também
-    ma = mes_ano_str(m, a)
-    r = cur.execute("SELECT pago FROM contas WHERE nome='Compras' AND mes_ano=?", (ma,)).fetchone()
-    if r:
-        cur.execute("UPDATE compras SET pago=? WHERE comprado=1 AND mes_ano=?", (r[0], ma))
-        conn.commit()
+def zerar_todos_dados():
+    cur.execute("DELETE FROM contas")
+    cur.execute("DELETE FROM compras")
+    cur.execute("DELETE FROM salarios")
+    conn.commit()
 
 # ================= BIP SONORO =================
 def criar_bip():
@@ -293,7 +288,6 @@ class AbaContas(BoxLayout):
         self._trocando_mes = False
         self._ja_apitou = False
         self.aba_compras = None
-        # MUDOU: rolagem na tela toda - Contas
         self.scroll = ScrollView(do_scroll_x=False, bar_width=12, scroll_type=['bars','content'])
         self.conteudo = BoxLayout(orientation="vertical", padding=10, spacing=8, size_hint_y=None)
         self.conteudo.bind(minimum_height=self.conteudo.setter("height"))
@@ -440,9 +434,8 @@ class AbaContas(BoxLayout):
         cur.execute("UPDATE contas SET pago=? WHERE id=?", (novo, cid))
         conn.commit()
         if nome == "Compras":
-            # Se pagar Compras na tela Contas, marca todos os itens como pagos também
             ma = mes_ano_str(mes_atual[0], ano_atual[0])
-            cur.execute("UPDATE compras SET pago=? WHERE comprado=1 AND mes_ano=?", (novo, ma))
+            cur.execute("UPDATE compras SET pago=? WHERE mes_ano=?", (novo, ma))
             conn.commit()
         if novo == 1:
             cancelar_alarme(nome, venc)
@@ -466,17 +459,17 @@ class AbaCompras(BoxLayout):
         super().__init__(orientation="vertical", **kwargs)
         self.aba_compras = None
         self.aba_contas = aba_contas
-        # MUDOU: rolagem na tela toda - Compras
         self.scroll = ScrollView(do_scroll_x=False, bar_width=12, scroll_type=['bars','content'])
         self.conteudo = BoxLayout(orientation="vertical", padding=10, spacing=8, size_hint_y=None)
         self.conteudo.bind(minimum_height=self.conteudo.setter("height"))
         self.scroll.add_widget(self.conteudo)
         self.add_widget(self.scroll)
         self.conteudo.add_widget(Label(text="Lista de Compras", font_size=F_TITULO, bold=True, size_hint_y=None, height=50))
-        box_total = BoxLayout(size_hint_y=None, height=110, spacing=5, orientation="vertical")
-        self.lbl_dinheiro = Label(text="Dinheiro:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=35, halign="center", valign="middle")
-        self.lbl_total_compras = Label(text="Total Compras:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=35, halign="center", valign="middle")
-        self.lbl_resta = Label(text="Resta:\nR$ 0,00", font_size=F_MEDIA, bold=True, color=(0.3,0.9,0.3,1), size_hint_y=None, height=35, halign="center", valign="middle")
+        # TOPO COM IDENTIFICAÇÃO DO LADO ESQUERDO
+        box_total = BoxLayout(size_hint_y=None, height=130, spacing=5, orientation="vertical")
+        self.lbl_dinheiro = Label(text="Dinheiro Total: R$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=38, halign="left", valign="middle")
+        self.lbl_total_compras = Label(text="Valor das Compras: R$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=38, halign="left", valign="middle")
+        self.lbl_resta = Label(text="Sobra do mês: R$ 0,00", font_size=F_MEDIA, bold=True, color=(0.3,0.9,0.3,1), size_hint_y=None, height=38, halign="left", valign="middle")
         self.lbl_dinheiro.bind(size=self.lbl_dinheiro.setter("text_size"))
         self.lbl_total_compras.bind(size=self.lbl_total_compras.setter("text_size"))
         self.lbl_resta.bind(size=self.lbl_resta.setter("text_size"))
@@ -496,7 +489,6 @@ class AbaCompras(BoxLayout):
         self.lista = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
         self.lista.bind(minimum_height=self.lista.setter("height"))
         self.conteudo.add_widget(self.lista)
-        # NOVO: botão PAGAR TUDO embaixo da lista
         self.btn_pagar_tudo = Button(text="PAGAR COMPRAS", font_size=F_MEDIA, background_color=(0.2,0.7,0.2,1), size_hint_y=None, height=60)
         self.btn_pagar_tudo.bind(on_press=self.pagar_todas)
         self.conteudo.add_widget(self.btn_pagar_tudo)
@@ -507,17 +499,18 @@ class AbaCompras(BoxLayout):
         dinheiro = get_dinheiro_disponivel(m, a)
         total_lista = get_compras_total_lista(m, a)
         resta = dinheiro - total_lista
-        self.lbl_dinheiro.text = f"Dinheiro:\nR$ {fmt_br(dinheiro)}"
-        self.lbl_total_compras.text = f"Total Compras:\nR$ {fmt_br(total_lista)}"
-        self.lbl_resta.text = f"Resta:\nR$ {fmt_br(resta)}"
+        self.lbl_dinheiro.text = f"Dinheiro Total: R$ {fmt_br(dinheiro)}"
+        self.lbl_total_compras.text = f"Valor das Compras: R$ {fmt_br(total_lista)}"
+        self.lbl_resta.text = f"Sobra do mês: R$ {fmt_br(resta)}"
         self.lbl_resta.color = (0.3,0.9,0.3,1) if resta >= 0 else (1,0.2,0.2,1)
-        # Atualiza texto do botão PAGAR TUDO
-        total_comprado = get_compras(m, a)
-        pago_compras = sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE comprado=1 AND pago=1 AND mes_ano=?", (mes_ano_str(m,a),)).fetchall()])
-        if total_comprado > 0 and pago_compras >= total_comprado:
+        total_itens = sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE mes_ano=?", (mes_ano_str(m,a),)).fetchall()])
+        pago_compras = get_compras(m, a)
+        if total_itens > 0 and pago_compras >= total_itens:
             self.btn_pagar_tudo.text = "COMPRAS PAGAS ✓ - Toque p/ desfazer"
-        elif total_comprado > 0:
-            self.btn_pagar_tudo.text = f"PAGAR COMPRAS - R$ {fmt_br(total_comprado)}"
+        elif total_itens > 0:
+            # Botão PAGAR mostra só o que falta pagar (A PAGAR)
+            falta = total_itens - pago_compras
+            self.btn_pagar_tudo.text = f"PAGAR COMPRAS - R$ {fmt_br(falta)}"
         else:
             self.btn_pagar_tudo.text = "PAGAR COMPRAS"
 
@@ -527,32 +520,27 @@ class AbaCompras(BoxLayout):
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
         rows = cur.execute("SELECT id, item, valor, comprado, pago FROM compras WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, item, val, comprado, pago in rows:
-            # Cada item agora tem 2 linhas: 1ª linha = item + cestinha + X | 2ª linha = botão PAGO
-            box_item = BoxLayout(orientation="vertical", size_hint_y=None, height=130, spacing=3)
-            box1 = BoxLayout(size_hint_y=None, height=65, spacing=5)
-            box1.add_widget(Label(text=f"{item} - R$ {fmt_br(val)}", font_size=F_MEDIA))
-            btn_cesta = Button(text="NO CESTINHO" if comprado else "AINDA NAO", font_size=F_MEDIA, size_hint_x=0.4)
-            btn_cesta.bind(on_press=lambda b, cid=id_c, c=comprado: self.alternar(cid, c))
-            box1.add_widget(btn_cesta)
-            btn_del = Button(text="X", font_size=F_MEDIA, size_hint_x=0.15)
+            # SEM BOTÃO CESTINHO - só PAGO
+            box_item = BoxLayout(orientation="vertical", size_hint_y=None, height=125, spacing=3)
+            box1 = BoxLayout(size_hint_y=None, height=60, spacing=5)
+            box1.add_widget(Label(text=f"{item} - R$ {fmt_br(val)}", font_size=F_MEDIA, halign="left", valign="middle"))
+            btn_del = Button(text="X", font_size=F_MEDIA, size_hint_x=0.18)
             btn_del.bind(on_press=lambda b, cid=id_c: self.excluir(cid))
             box1.add_widget(btn_del)
             box_item.add_widget(box1)
-            # NOVO: botão PAGO embaixo do item, igual o da aba Contas
             btn_pago = Button(text="PAGO" if pago else "A PAGAR", font_size=F_MEDIA, size_hint_y=None, height=55, background_color=(0.2,0.7,0.2,1) if pago else (0.5,0.5,0.5,1))
             btn_pago.bind(on_press=lambda b, cid=id_c, p=pago: self.alternar_pago(cid, p))
             box_item.add_widget(btn_pago)
             self.lista.add_widget(box_item)
 
     def pagar_todas(self, btn):
-        # Marca / desmarca todas as que estão NO CESTINHO como PAGAS
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
-        total_comprado = get_compras(mes_atual[0], ano_atual[0])
-        if total_comprado <= 0:
+        total_itens = sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE mes_ano=?", (ma,)).fetchall()])
+        if total_itens <= 0:
             return
-        pago_atual = sum([x[0] for x in cur.execute("SELECT valor FROM compras WHERE comprado=1 AND pago=1 AND mes_ano=?", (ma,)).fetchall()])
-        novo = 0 if pago_atual >= total_comprado else 1
-        cur.execute("UPDATE compras SET pago=? WHERE comprado=1 AND mes_ano=?", (novo, ma))
+        pago_atual = get_compras(mes_atual[0], ano_atual[0])
+        novo = 0 if pago_atual >= total_itens else 1
+        cur.execute("UPDATE compras SET pago=? WHERE mes_ano=?", (novo, ma))
         conn.commit()
         self.atualizar()
         self.aba_contas.atualizar()
@@ -572,20 +560,10 @@ class AbaCompras(BoxLayout):
         self.atualizar()
         self.aba_contas.atualizar()
 
-    def alternar(self, cid, comprado):
-        cur.execute("UPDATE compras SET comprado=? WHERE id=?", (0 if comprado else 1, cid))
-        conn.commit()
-        self.atualizar()
-        self.aba_contas.atualizar()
-
     def alternar_pago(self, cid, pago_atual):
         novo = 0 if pago_atual else 1
         cur.execute("UPDATE compras SET pago=? WHERE id=?", (novo, cid))
         conn.commit()
-        # Se marcou como PAGO, já deixa NO CESTINHO também, porque pagou = comprou
-        if novo == 1:
-            cur.execute("UPDATE compras SET comprado=1 WHERE id=?", (cid,))
-            conn.commit()
         self.atualizar()
         self.aba_contas.atualizar()
 
@@ -594,6 +572,33 @@ class AbaCompras(BoxLayout):
         conn.commit()
         self.atualizar()
         self.aba_contas.atualizar()
+
+class AbaConfiguracao(BoxLayout):
+    def __init__(self, aba_contas, aba_compras, **kwargs):
+        super().__init__(orientation="vertical", padding=10, spacing=10, **kwargs)
+        self.aba_contas = aba_contas
+        self.aba_compras = aba_compras
+        self.add_widget(Label(text="Configuração", font_size=F_TITULO, bold=True, size_hint_y=None, height=50))
+        self.add_widget(Label(text="ADM Lar - Corange\nVersão Celular", font_size=F_MEDIA, halign="center"))
+
+class AbaSobre(BoxLayout):
+    def __init__(self, aba_contas, aba_compras, **kwargs):
+        super().__init__(orientation="vertical", padding=10, spacing=10, **kwargs)
+        self.aba_contas = aba_contas
+        self.aba_compras = aba_compras
+        self.add_widget(Label(text="Sobre", font_size=F_TITULO, bold=True, size_hint_y=None, height=50))
+        self.add_widget(Label(text="Desenvolvedor:\nGiovane Corange", font_size=F_MEDIA, bold=True, halign="center", size_hint_y=None, height=80))
+        self.add_widget(Label(text="WhatsApp / Pix:\n51993359782", font_size=F_MEDIA, halign="center", size_hint_y=None, height=80))
+        btn_zerar = Button(text="Zerar todos os Dados", font_size=F_MEDIA, background_color=(0.8,0.1,0.1,1), size_hint_y=None, height=65)
+        btn_zerar.bind(on_press=self.zerar)
+        self.add_widget(btn_zerar)
+        self.add_widget(Label(text="Isso apaga todas as contas,\ncompras e salários.", font_size=F_PEQUENA, halign="center"))
+
+    def zerar(self, btn):
+        zerar_todos_dados()
+        self.aba_contas.carregar_salario()
+        self.aba_contas.atualizar()
+        self.aba_compras.atualizar()
 
 class TelaPrincipal(BoxLayout):
     def __init__(self, **kwargs):
@@ -609,13 +614,21 @@ class TelaPrincipal(BoxLayout):
         self.aba_contas = AbaContas()
         self.aba_compras = AbaCompras(self.aba_contas)
         self.aba_contas.aba_compras = self.aba_compras
+        self.aba_config = AbaConfiguracao(self.aba_contas, self.aba_compras)
+        self.aba_sobre = AbaSobre(self.aba_contas, self.aba_compras)
         tabs = TabbedPanel(do_default_tab=False)
         tab1 = TabbedPanelItem(text="Contas")
         tab1.add_widget(self.aba_contas)
         tab2 = TabbedPanelItem(text="Compras")
         tab2.add_widget(self.aba_compras)
+        tab3 = TabbedPanelItem(text="Configuração")
+        tab3.add_widget(self.aba_config)
+        tab4 = TabbedPanelItem(text="Sobre")
+        tab4.add_widget(self.aba_sobre)
         tabs.add_widget(tab1)
         tabs.add_widget(tab2)
+        tabs.add_widget(tab3)
+        tabs.add_widget(tab4)
         self.add_widget(tabs)
 
     def trocar_mes(self, delta):
