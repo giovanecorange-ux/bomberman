@@ -313,6 +313,7 @@ class AbaContas(BoxLayout):
         a_pagar = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=0 AND mes_ano=?", (ma,)).fetchall()])
         compras = get_compras(m, a)
         sobrou = total - pago - compras
+        total = sobrou  # CORREÇÃO: TOTAL tem que ser igual ao SOBROU
         self.lbl_total.text = f"TOTAL QUE VOCÊ TEM: R$ {fmt_br(total)}"
         self.lbl_sobra.text = f"Sobra do mês anterior: R$ {fmt_br(sobra)}"
         self.lbl_resumo.text = f"A PAGAR: R$ {fmt_br(a_pagar)}\nPAGO: R$ {fmt_br(pago)}\nCompras: R$ {fmt_br(compras)}\nSOBROU: R$ {fmt_br(sobrou)}"
