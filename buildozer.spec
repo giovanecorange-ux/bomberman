@@ -20,6 +20,9 @@ android.accept_sdk_license = True
 android.archs = arm64-v8a,armeabi-v7a
 android.allow_backup = True
 
+p4a.fork = kivy
+p4a.branch = develop
+
 [buildozer]
 log_level = 2
 warn_on_root = 1
