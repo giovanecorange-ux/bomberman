@@ -6,11 +6,11 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ico,db,txt
 source.exclude_exts = spec
 version = 1.0
-requirements = hostpython3==3.11.8,python3==3.11.8,kivy==2.3.1,sqlite3,android
+requirements = hostpython3==3.11.8,python3==3.11.8,kivy==2.3.1,sqlite3,android,plyer
 orientation = portrait
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = %(source.dir)s/icon.png
-android.permissions = INTERNET
+android.permissions = INTERNET,POST_NOTIFICATIONS,SCHEDULE_EXACT_ALARM,USE_EXACT_ALARM,RECEIVE_BOOT_COMPLETED
 android.api = 33
 android.minapi = 21
 android.ndk = 25b
