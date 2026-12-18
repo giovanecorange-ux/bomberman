@@ -38,10 +38,11 @@ MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto",
 mes_atual = [12]
 ano_atual = [2026]
 
-F_TITULO = 44
-F_TOTAL = 38
-F_MEDIA = 32
-F_PEQUENA = 30
+# SÓ MUDOU AQUI: letra menor pra caber mais na tela
+F_TITULO = 32
+F_TOTAL = 28
+F_MEDIA = 22
+F_PEQUENA = 20
 
 def fmt_br(valor):
     try:
@@ -288,46 +289,50 @@ def verificar_alarmes_ao_abrir():
 
 class AbaContas(BoxLayout):
     def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", padding=10, spacing=8, **kwargs)
+        super().__init__(orientation="vertical", **kwargs)
         self._trocando_mes = False
         self._ja_apitou = False
         self.aba_compras = None
-        self.lbl_titulo = Label(text="Dezembro / 2026", font_size=F_TITULO, bold=True, color=(0.3,0.7,0.3,1), size_hint_y=None, height=80)
-        self.add_widget(self.lbl_titulo)
-        self.lbl_alarme = Label(text="", font_size=F_PEQUENA, bold=True, size_hint_y=None, height=80)
-        self.add_widget(self.lbl_alarme)
-        self.lbl_total = Label(text="TOTAL QUE VOCÊ TEM:\nR$ 0,00", font_size=F_TOTAL, bold=True, size_hint_y=None, height=120, halign="center", valign="middle")
+        # MUDOU: rolagem na tela toda - Contas
+        self.scroll = ScrollView(do_scroll_x=False, bar_width=12, scroll_type=['bars','content'])
+        self.conteudo = BoxLayout(orientation="vertical", padding=10, spacing=8, size_hint_y=None)
+        self.conteudo.bind(minimum_height=self.conteudo.setter("height"))
+        self.scroll.add_widget(self.conteudo)
+        self.add_widget(self.scroll)
+        self.lbl_titulo = Label(text="Dezembro / 2026", font_size=F_TITULO, bold=True, color=(0.3,0.7,0.3,1), size_hint_y=None, height=50)
+        self.conteudo.add_widget(self.lbl_titulo)
+        self.lbl_alarme = Label(text="", font_size=F_PEQUENA, bold=True, size_hint_y=None, height=50)
+        self.conteudo.add_widget(self.lbl_alarme)
+        self.lbl_total = Label(text="TOTAL QUE VOCÊ TEM:\nR$ 0,00", font_size=F_TOTAL, bold=True, size_hint_y=None, height=75, halign="center", valign="middle")
         self.lbl_total.bind(size=self.lbl_total.setter("text_size"))
-        self.add_widget(self.lbl_total)
-        self.lbl_sobra = Label(text="Sobra do mês anterior: R$ 0,00", font_size=F_PEQUENA, size_hint_y=None, height=60)
-        self.add_widget(self.lbl_sobra)
-        self.lbl_resumo = Label(text="", font_size=F_PEQUENA, size_hint_y=None, height=180)
-        self.add_widget(self.lbl_resumo)
-        box_sal = BoxLayout(size_hint_y=None, height=90, spacing=5)
+        self.conteudo.add_widget(self.lbl_total)
+        self.lbl_sobra = Label(text="Sobra do mês anterior: R$ 0,00", font_size=F_PEQUENA, size_hint_y=None, height=35)
+        self.conteudo.add_widget(self.lbl_sobra)
+        self.lbl_resumo = Label(text="", font_size=F_PEQUENA, size_hint_y=None, height=110)
+        self.conteudo.add_widget(self.lbl_resumo)
+        box_sal = BoxLayout(size_hint_y=None, height=55, spacing=5)
         box_sal.add_widget(Label(text="Salário R$:", font_size=F_MEDIA, size_hint_x=0.4))
         self.entry_salario = DinheiroInput(hint_text="Ex: 1900 ou 1900,50")
         self.entry_salario.bind(text=self.ao_digitar_salario)
         box_sal.add_widget(self.entry_salario)
-        self.add_widget(box_sal)
-        self.add_widget(Label(text="Adicionar Conta:", font_size=F_TOTAL, bold=True, size_hint_y=None, height=60))
-        self.entry_nome = TextInput(hint_text="Ex: Luz, Água, Pensão", multiline=False, font_size=F_MEDIA, size_hint_y=None, height=90)
-        self.add_widget(self.entry_nome)
+        self.conteudo.add_widget(box_sal)
+        self.conteudo.add_widget(Label(text="Adicionar Conta:", font_size=F_TOTAL, bold=True, size_hint_y=None, height=40))
+        self.entry_nome = TextInput(hint_text="Ex: Luz, Água, Pensão", multiline=False, font_size=F_MEDIA, size_hint_y=None, height=55)
+        self.conteudo.add_widget(self.entry_nome)
         self.entry_valor = DinheiroInput(hint_text="Valor R$ - Ex: 70,50")
         self.entry_valor.size_hint_y = None
-        self.entry_valor.height = 90
-        self.add_widget(self.entry_valor)
+        self.entry_valor.height = 55
+        self.conteudo.add_widget(self.entry_valor)
         self.entry_venc = DataInput(hint_text="Vencimento - Ex: 20/12/2026")
         self.entry_venc.size_hint_y = None
-        self.entry_venc.height = 90
-        self.add_widget(self.entry_venc)
-        btn_add = Button(text="Adicionar Conta +", font_size=F_MEDIA, background_color=(0.2,0.7,0.2,1), size_hint_y=None, height=100)
+        self.entry_venc.height = 55
+        self.conteudo.add_widget(self.entry_venc)
+        btn_add = Button(text="Adicionar Conta +", font_size=F_MEDIA, background_color=(0.2,0.7,0.2,1), size_hint_y=None, height=60)
         btn_add.bind(on_press=self.adicionar_conta)
-        self.add_widget(btn_add)
-        self.scroll = ScrollView()
+        self.conteudo.add_widget(btn_add)
         self.lista = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
         self.lista.bind(minimum_height=self.lista.setter("height"))
-        self.scroll.add_widget(self.lista)
-        self.add_widget(self.scroll)
+        self.conteudo.add_widget(self.lista)
         self.carregar_salario()
         self.atualizar()
 
@@ -383,7 +388,7 @@ class AbaContas(BoxLayout):
         if alarmes:
             self.lbl_alarme.text = "\n".join(alarmes[:2])
             self.lbl_alarme.color = (1, 0.2, 0.2, 1)
-            self.lbl_alarme.height = 80 * len(alarmes[:2])
+            self.lbl_alarme.height = 50 * len(alarmes[:2])
             if not self._ja_apitou and any("ATRASADA" in x or "VENCE HOJE" in x for x in alarmes):
                 self._ja_apitou = True
                 tocar_bip(2)
@@ -394,7 +399,7 @@ class AbaContas(BoxLayout):
         self.lista.clear_widgets()
         rows = cur.execute("SELECT id, nome, vencimento, valor, pago FROM contas WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, nome, venc, val, pago_flag in rows:
-            box = BoxLayout(size_hint_y=None, height=120, spacing=5)
+            box = BoxLayout(size_hint_y=None, height=75, spacing=5)
             box.add_widget(Label(text=f"{nome}\nVence {venc} - R$ {fmt_br(val)}", font_size=F_MEDIA, halign="left", valign="middle"))
             btn_pago = Button(text="PAGO" if pago_flag else "A PAGAR", font_size=F_MEDIA, size_hint_x=0.35)
             btn_pago.bind(on_press=lambda btn, cid=id_c, p=pago_flag, n=nome, v=venc: self.alternar_pago(cid, p, n, v))
@@ -458,38 +463,43 @@ class AbaContas(BoxLayout):
 
 class AbaCompras(BoxLayout):
     def __init__(self, aba_contas, **kwargs):
-        super().__init__(orientation="vertical", padding=10, spacing=8, **kwargs)
+        super().__init__(orientation="vertical", **kwargs)
+        self.aba_compras = None
         self.aba_contas = aba_contas
-        self.add_widget(Label(text="Lista de Compras", font_size=F_TITULO, bold=True, size_hint_y=None, height=80))
-        box_total = BoxLayout(size_hint_y=None, height=180, spacing=5, orientation="vertical")
-        self.lbl_dinheiro = Label(text="Dinheiro:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=60, halign="center", valign="middle")
-        self.lbl_total_compras = Label(text="Total Compras:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=60, halign="center", valign="middle")
-        self.lbl_resta = Label(text="Resta:\nR$ 0,00", font_size=F_MEDIA, bold=True, color=(0.3,0.9,0.3,1), size_hint_y=None, height=60, halign="center", valign="middle")
+        # MUDOU: rolagem na tela toda - Compras
+        self.scroll = ScrollView(do_scroll_x=False, bar_width=12, scroll_type=['bars','content'])
+        self.conteudo = BoxLayout(orientation="vertical", padding=10, spacing=8, size_hint_y=None)
+        self.conteudo.bind(minimum_height=self.conteudo.setter("height"))
+        self.scroll.add_widget(self.conteudo)
+        self.add_widget(self.scroll)
+        self.conteudo.add_widget(Label(text="Lista de Compras", font_size=F_TITULO, bold=True, size_hint_y=None, height=50))
+        box_total = BoxLayout(size_hint_y=None, height=110, spacing=5, orientation="vertical")
+        self.lbl_dinheiro = Label(text="Dinheiro:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=35, halign="center", valign="middle")
+        self.lbl_total_compras = Label(text="Total Compras:\nR$ 0,00", font_size=F_MEDIA, bold=True, size_hint_y=None, height=35, halign="center", valign="middle")
+        self.lbl_resta = Label(text="Resta:\nR$ 0,00", font_size=F_MEDIA, bold=True, color=(0.3,0.9,0.3,1), size_hint_y=None, height=35, halign="center", valign="middle")
         self.lbl_dinheiro.bind(size=self.lbl_dinheiro.setter("text_size"))
         self.lbl_total_compras.bind(size=self.lbl_total_compras.setter("text_size"))
         self.lbl_resta.bind(size=self.lbl_resta.setter("text_size"))
         box_total.add_widget(self.lbl_dinheiro)
         box_total.add_widget(self.lbl_total_compras)
         box_total.add_widget(self.lbl_resta)
-        self.add_widget(box_total)
-        self.entry_item = TextInput(hint_text="Ex: Arroz, Feijão", multiline=False, font_size=F_MEDIA, size_hint_y=None, height=90)
-        self.add_widget(self.entry_item)
+        self.conteudo.add_widget(box_total)
+        self.entry_item = TextInput(hint_text="Ex: Arroz, Feijão", multiline=False, font_size=F_MEDIA, size_hint_y=None, height=55)
+        self.conteudo.add_widget(self.entry_item)
         self.entry_valor = DinheiroInput(hint_text="Valor R$ - Ex: 22,50")
         self.entry_valor.size_hint_y = None
-        self.entry_valor.height = 90
-        self.add_widget(self.entry_valor)
-        btn = Button(text="Adicionar Item +", font_size=F_MEDIA, background_color=(0.2,0.4,0.9,1), size_hint_y=None, height=100)
+        self.entry_valor.height = 55
+        self.conteudo.add_widget(self.entry_valor)
+        btn = Button(text="Adicionar Item +", font_size=F_MEDIA, background_color=(0.2,0.4,0.9,1), size_hint_y=None, height=60)
         btn.bind(on_press=self.adicionar)
-        self.add_widget(btn)
-        self.scroll = ScrollView()
+        self.conteudo.add_widget(btn)
         self.lista = BoxLayout(orientation="vertical", spacing=6, size_hint_y=None)
         self.lista.bind(minimum_height=self.lista.setter("height"))
-        self.scroll.add_widget(self.lista)
-        self.add_widget(self.scroll)
+        self.conteudo.add_widget(self.lista)
         # NOVO: botão PAGAR TUDO embaixo da lista
-        self.btn_pagar_tudo = Button(text="PAGAR COMPRAS", font_size=F_MEDIA, background_color=(0.2,0.7,0.2,1), size_hint_y=None, height=100)
+        self.btn_pagar_tudo = Button(text="PAGAR COMPRAS", font_size=F_MEDIA, background_color=(0.2,0.7,0.2,1), size_hint_y=None, height=60)
         self.btn_pagar_tudo.bind(on_press=self.pagar_todas)
-        self.add_widget(self.btn_pagar_tudo)
+        self.conteudo.add_widget(self.btn_pagar_tudo)
         self.atualizar()
 
     def atualizar_somente_topo(self):
@@ -518,8 +528,8 @@ class AbaCompras(BoxLayout):
         rows = cur.execute("SELECT id, item, valor, comprado, pago FROM compras WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, item, val, comprado, pago in rows:
             # Cada item agora tem 2 linhas: 1ª linha = item + cestinha + X | 2ª linha = botão PAGO
-            box_item = BoxLayout(orientation="vertical", size_hint_y=None, height=210, spacing=3)
-            box1 = BoxLayout(size_hint_y=None, height=110, spacing=5)
+            box_item = BoxLayout(orientation="vertical", size_hint_y=None, height=130, spacing=3)
+            box1 = BoxLayout(size_hint_y=None, height=65, spacing=5)
             box1.add_widget(Label(text=f"{item} - R$ {fmt_br(val)}", font_size=F_MEDIA))
             btn_cesta = Button(text="NO CESTINHO" if comprado else "AINDA NAO", font_size=F_MEDIA, size_hint_x=0.4)
             btn_cesta.bind(on_press=lambda b, cid=id_c, c=comprado: self.alternar(cid, c))
@@ -529,7 +539,7 @@ class AbaCompras(BoxLayout):
             box1.add_widget(btn_del)
             box_item.add_widget(box1)
             # NOVO: botão PAGO embaixo do item, igual o da aba Contas
-            btn_pago = Button(text="PAGO" if pago else "A PAGAR", font_size=F_MEDIA, size_hint_y=None, height=90, background_color=(0.2,0.7,0.2,1) if pago else (0.5,0.5,0.5,1))
+            btn_pago = Button(text="PAGO" if pago else "A PAGAR", font_size=F_MEDIA, size_hint_y=None, height=55, background_color=(0.2,0.7,0.2,1) if pago else (0.5,0.5,0.5,1))
             btn_pago.bind(on_press=lambda b, cid=id_c, p=pago: self.alternar_pago(cid, p))
             box_item.add_widget(btn_pago)
             self.lista.add_widget(box_item)
@@ -588,7 +598,7 @@ class AbaCompras(BoxLayout):
 class TelaPrincipal(BoxLayout):
     def __init__(self, **kwargs):
         super().__init__(orientation="vertical", **kwargs)
-        box_mes = BoxLayout(size_hint_y=None, height=100, spacing=5, padding=5)
+        box_mes = BoxLayout(size_hint_y=None, height=60, spacing=5, padding=5)
         btn_ant = Button(text="< ANTERIOR", font_size=F_MEDIA)
         btn_ant.bind(on_press=lambda x: self.trocar_mes(-1))
         btn_prox = Button(text="PRÓXIMO >", font_size=F_MEDIA)
