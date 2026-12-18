@@ -64,6 +64,7 @@ def get_sobra(m, a):
 class AbaContas(BoxLayout):
     def __init__(self, **kwargs):
         super().__init__(orientation="vertical", padding=10, spacing=8, **kwargs)
+        self._trocando_mes = False
         self.lbl_titulo = Label(text="Dezembro / 2026", font_size=22, bold=True, color=(0.3,0.7,0.3,1), size_hint_y=None, height=40)
         self.add_widget(self.lbl_titulo)
         self.lbl_total = Label(text="TOTAL QUE VOCÊ TEM: R$ 0,00", font_size=18, bold=True, size_hint_y=None, height=50)
@@ -99,7 +100,10 @@ class AbaContas(BoxLayout):
         self.atualizar()
 
     def ao_digitar_salario(self, instance, valor):
-        # Atualiza na hora, Giovane, sem precisar clicar fora
+        # CORRIGIDO: agora salva na hora, Giovane
+        if self._trocando_mes:
+            return
+        self.salvar_salario()
         self.atualizar()
 
     def salvar_salario(self):
@@ -118,11 +122,9 @@ class AbaContas(BoxLayout):
             salario = float(self.entry_salario.text.replace(",", ".") or 0)
         except:
             salario = 0
-        # Se trocou de mês, carrega o salário daquele mês, Giovane
-        sal_banco = get_salario(m, a)
-        if sal_banco and self.entry_salario.text == "":
-            self.entry_salario.text = str(sal_banco)
-            salario = sal_banco
+        # CORRIGIDO: removido o recarregamento automático aqui
+        # Ele impedia de apagar o salário para digitar outro
+        # O salário do mês agora só é carregado em selecionar_mes()
         sobra = get_sobra(m, a)
         total = salario + sobra
         ma = mes_ano_str(m, a)
@@ -130,12 +132,10 @@ class AbaContas(BoxLayout):
         a_pagar = sum([x[0] for x in cur.execute("SELECT valor FROM contas WHERE pago=0 AND mes_ano=?", (ma,)).fetchall()])
         compras = get_compras(m, a)
         sobrou = total - pago - compras
-        # CORRIGIDO, GIOVANE: só o total, sem a frase (Salário + Sobra)
         self.lbl_total.text = f"TOTAL QUE VOCÊ TEM: R$ {total:.2f}"
         self.lbl_sobra.text = f"Sobra do mês anterior: R$ {sobra:.2f}"
         self.lbl_resumo.text = f"A PAGAR: R$ {a_pagar:.2f}\nPAGO: R$ {pago:.2f}\nCompras: R$ {compras:.2f}\nSOBROU: R$ {sobrou:.2f}"
         self.lista.clear_widgets()
-        # CORRIGIDO, GIOVANE: agora pega só 5 colunas, igual o for espera
         rows = cur.execute("SELECT id, nome, vencimento, valor, pago FROM contas WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, nome, venc, val, pago_flag in rows:
             box = BoxLayout(size_hint_y=None, height=60, spacing=5)
@@ -199,7 +199,6 @@ class AbaCompras(BoxLayout):
     def atualizar(self):
         self.lista.clear_widgets()
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
-        # CORRIGIDO, GIOVANE: agora pega só 4 colunas, igual o for espera
         rows = cur.execute("SELECT id, item, valor, comprado FROM compras WHERE mes_ano=?", (ma,)).fetchall()
         for id_c, item, val, comprado in rows:
             box = BoxLayout(size_hint_y=None, height=60, spacing=5)
@@ -220,8 +219,11 @@ class AbaCompras(BoxLayout):
             val = float(self.entry_valor.text.replace(",", ".") or 0)
         except:
             return
+        if val <= 0:
+            return
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
-        cur.execute("INSERT INTO compras (item, valor, comprado, mes_ano) VALUES (?,?,1,?)", (item, val, ma))
+        # CORRIGIDO: compra nova entra como AINDA NÃO (0), não como já comprada
+        cur.execute("INSERT INTO compras (item, valor, comprado, mes_ano) VALUES (?,?,0,?)", (item, val, ma))
         conn.commit()
         self.entry_item.text = ""
         self.entry_valor.text = ""
@@ -277,16 +279,24 @@ class ADMApp(App):
         tab2.add_widget(self.aba_compras)
         tabs.add_widget(tab2)
         root.add_widget(tabs)
+        # Carrega o salário de Dezembro / 2026 na abertura
+        sal = get_salario(mes_atual[0], ano_atual[0])
+        if sal:
+            self.aba_contas.entry_salario.text = str(sal)
+            self.aba_contas.atualizar()
         return root
 
     def selecionar_mes(self, m):
         mes_atual[0] = m
         self.btn_mes.text = f"{MESES[m-1]} / {ano_atual[0]}"
-        # Limpa salário pra não copiar de outro mês, Giovane
+        # CORRIGIDO: trava o auto-save enquanto troca o texto
+        # Senão ele salvaria o salário do mês antigo no mês novo
+        self.aba_contas._trocando_mes = True
         self.aba_contas.entry_salario.text = ""
         sal = get_salario(m, ano_atual[0])
         if sal:
             self.aba_contas.entry_salario.text = str(sal)
+        self.aba_contas._trocando_mes = False
         self.aba_contas.atualizar()
         self.aba_compras.atualizar()
 
