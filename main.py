@@ -1,4 +1,4 @@
-# ADM Lar - Corange - Versão Celular
+# ADM Lar - Corange - Versão Celular - #464 COMPLETA
 from kivy.app import App
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -116,40 +116,23 @@ def tocar_bip(vezes=3):
     except Exception as e:
         print(f"Toque notificacao: {e}")
 
-# ================= CAMPOS COM MÁSCARA =================
+# ================= CAMPOS SIMPLES - SEM TRAVAR AO DIGITAR =================
+# Não formata enquanto digita. Só arruma quando você sai do campo.
 class DinheiroInput(TextInput):
     def __init__(self, **kwargs):
-        kwargs['input_filter'] = 'int'
         kwargs['multiline'] = False
         super().__init__(**kwargs)
-        self._formatando = False
-        self.bind(text=self.formatar)
-    def formatar(self, instance, valor):
-        if self._formatando:
+        self.bind(focus=self.ao_sair)
+
+    def ao_sair(self, instance, focado):
+        if focado or not self.text.strip():
             return
-        numeros = ''.join([c for c in valor if c.isdigit()])
-        if not numeros:
-            return
-        self._formatando = True
-        try:
-            numeros = numeros.lstrip('0') or '0'
-            while len(numeros) < 3:
-                numeros = '0' + numeros
-            reais = numeros[:-2]
-            centavos = numeros[-2:]
-            reais_fmt = ''
-            while len(reais) > 3:
-                reais_fmt = '.' + reais[-3:] + reais_fmt
-                reais = reais[:-3]
-            reais_fmt = reais + reais_fmt
-            novo = f"{reais_fmt},{centavos}"
-            if self.text != novo:
-                self.text = novo
-                self.cursor = (len(self.text), 0)
-        finally:
-            self._formatando = False
+        v = self.get_valor_float()
+        if v > 0:
+            self.text = fmt_br(v)
+
     def get_valor_float(self):
-        t = self.text.replace('.', '').replace(',', '.')
+        t = self.text.strip().replace('R$', '').replace(' ', '').replace('.', '').replace(',', '.')
         try:
             return float(t) if t else 0.0
         except:
@@ -157,30 +140,18 @@ class DinheiroInput(TextInput):
 
 class DataInput(TextInput):
     def __init__(self, **kwargs):
-        kwargs['input_filter'] = 'int'
         kwargs['multiline'] = False
         super().__init__(**kwargs)
-        self._formatando = False
-        self.bind(text=self.formatar)
-    def formatar(self, instance, valor):
-        if self._formatando:
+        self.bind(focus=self.ao_sair)
+
+    def ao_sair(self, instance, focado):
+        if focado or not self.text.strip():
             return
-        numeros = ''.join([c for c in valor if c.isdigit()])[:8]
-        if not numeros:
-            return
-        self._formatando = True
-        try:
-            if len(numeros) <= 2:
-                novo = numeros
-            elif len(numeros) <= 4:
-                novo = f"{numeros[:2]}/{numeros[2:]}"
-            else:
-                novo = f"{numeros[:2]}/{numeros[2:4]}/{numeros[4:]}"
-            if self.text != novo:
-                self.text = novo
-                self.cursor = (len(self.text), 0)
-        finally:
-            self._formatando = False
+        numeros = ''.join([c for c in self.text if c.isdigit()])
+        if len(numeros) == 8:
+            self.text = f"{numeros[:2]}/{numeros[2:4]}/{numeros[4:]}"
+        elif len(numeros) == 6:
+            self.text = f"{numeros[:2]}/{numeros[2:4]}/20{numeros[4:]}"
 
 # ================= ALARME =================
 def _codigo_alarme(nome, vencimento):
@@ -287,18 +258,18 @@ class AbaContas(BoxLayout):
         self.add_widget(self.lbl_resumo)
         box_sal = BoxLayout(size_hint_y=None, height=45, spacing=5)
         box_sal.add_widget(Label(text="Salário R$:", size_hint_x=0.4))
-        self.entry_salario = DinheiroInput(hint_text="Ex: 1.900,00")
+        self.entry_salario = DinheiroInput(hint_text="Ex: 1900 ou 1900,50")
         self.entry_salario.bind(text=self.ao_digitar_salario)
         box_sal.add_widget(self.entry_salario)
         self.add_widget(box_sal)
         self.add_widget(Label(text="Adicionar Conta:", bold=True, size_hint_y=None, height=30))
         self.entry_nome = TextInput(hint_text="Ex: Luz, Água, Pensão", multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.entry_nome)
-        self.entry_valor = DinheiroInput(hint_text="Valor R$ - só digita número")
+        self.entry_valor = DinheiroInput(hint_text="Valor R$ - Ex: 70,50")
         self.entry_valor.size_hint_y = None
         self.entry_valor.height = 45
         self.add_widget(self.entry_valor)
-        self.entry_venc = DataInput(hint_text="Vencimento - só digita número")
+        self.entry_venc = DataInput(hint_text="Vencimento - Ex: 20/12/2026")
         self.entry_venc.size_hint_y = None
         self.entry_venc.height = 45
         self.add_widget(self.entry_venc)
@@ -310,7 +281,14 @@ class AbaContas(BoxLayout):
         self.lista.bind(minimum_height=self.lista.setter("height"))
         self.scroll.add_widget(self.lista)
         self.add_widget(self.scroll)
+        self.carregar_salario()
         self.atualizar()
+
+    def carregar_salario(self):
+        self._trocando_mes = True
+        sal = get_salario(mes_atual[0], ano_atual[0])
+        self.entry_salario.text = fmt_br(sal) if sal > 0 else ""
+        self._trocando_mes = False
 
     def ao_digitar_salario(self, instance, valor):
         if self._trocando_mes:
@@ -385,6 +363,9 @@ class AbaContas(BoxLayout):
         if val <= 0:
             return
         venc = self.entry_venc.text.strip() or "20/12/2026"
+        nums = ''.join([c for c in venc if c.isdigit()])
+        if len(nums) == 8 and '/' not in venc:
+            venc = f"{nums[:2]}/{nums[2:4]}/{nums[4:]}"
         ma = mes_ano_str(mes_atual[0], ano_atual[0])
         cur.execute("INSERT INTO contas (nome, vencimento, valor, pago, mes_ano) VALUES (?,?,?,?,?)", (nome, venc, val, 0, ma))
         conn.commit()
@@ -421,7 +402,7 @@ class AbaCompras(BoxLayout):
         self.add_widget(Label(text="Lista de Compras", font_size=20, bold=True, size_hint_y=None, height=40))
         self.entry_item = TextInput(hint_text="Ex: Arroz, Feijão", multiline=False, size_hint_y=None, height=45)
         self.add_widget(self.entry_item)
-        self.entry_valor = DinheiroInput(hint_text="Valor R$ - só digita número")
+        self.entry_valor = DinheiroInput(hint_text="Valor R$ - Ex: 22,50")
         self.entry_valor.size_hint_y = None
         self.entry_valor.height = 45
         self.add_widget(self.entry_valor)
@@ -477,66 +458,54 @@ class AbaCompras(BoxLayout):
         self.atualizar()
         self.aba_contas.atualizar()
 
-class ADMApp(App):
-    def build(self):
-        self.title = "ADM Lar - Corange"
-        pedir_permissao_notificacao()
-        root = BoxLayout(orientation="vertical")
-        topo = BoxLayout(size_hint_y=None, height=50, spacing=5, padding=5)
-        self.btn_mes = Button(text="Dezembro / 2026")
-        topo.add_widget(self.btn_mes)
-        btn_ano_menos = Button(text="<", font_size=28, bold=True, size_hint_x=0.18, background_color=(0.2,0.6,0.2,1))
-        btn_ano_menos.bind(on_press=lambda b: self.mudar_ano(-1))
-        topo.add_widget(btn_ano_menos)
-        self.lbl_ano = Label(text="2026", bold=True, font_size=20)
-        topo.add_widget(self.lbl_ano)
-        btn_ano_mais = Button(text=">", font_size=28, bold=True, size_hint_x=0.18, background_color=(0.2,0.6,0.2,1))
-        btn_ano_mais.bind(on_press=lambda b: self.mudar_ano(1))
-        topo.add_widget(btn_ano_mais)
-        root.add_widget(topo)
-        meses_box = BoxLayout(size_hint_y=None, height=45, spacing=2, padding=2)
-        self.botoes_meses = []
-        for i, nome in enumerate(MESES):
-            b = Button(text=nome[:3], font_size=12)
-            b.bind(on_press=lambda btn, mm=i+1: self.selecionar_mes(mm))
-            meses_box.add_widget(b)
-            self.botoes_meses.append(b)
-        root.add_widget(meses_box)
+class TelaPrincipal(BoxLayout):
+    def __init__(self, **kwargs):
+        super().__init__(orientation="vertical", **kwargs)
+        # Navegação de mês
+        box_mes = BoxLayout(size_hint_y=None, height=50, spacing=5, padding=5)
+        btn_ant = Button(text="< ANTERIOR")
+        btn_ant.bind(on_press=lambda x: self.trocar_mes(-1))
+        btn_prox = Button(text="PRÓXIMO >")
+        btn_prox.bind(on_press=lambda x: self.trocar_mes(1))
+        box_mes.add_widget(btn_ant)
+        box_mes.add_widget(btn_prox)
+        self.add_widget(box_mes)
+
         self.aba_contas = AbaContas()
         self.aba_compras = AbaCompras(self.aba_contas)
-        tabs = TabbedPanel(do_default_tab=False)
-        tab1 = TabbedPanelItem(text="1 - Contas")
-        tab1.add_widget(self.aba_contas)
-        tabs.add_widget(tab1)
-        tab2 = TabbedPanelItem(text="2 - Compras")
-        tab2.add_widget(self.aba_compras)
-        tabs.add_widget(tab2)
-        root.add_widget(tabs)
-        sal = get_salario(mes_atual[0], ano_atual[0])
-        if sal:
-            self.aba_contas._trocando_mes = True
-            self.aba_contas.entry_salario.text = fmt_br(sal)
-            self.aba_contas._trocando_mes = False
-            self.aba_contas.atualizar()
-        verificar_alarmes_ao_abrir()
-        return root
 
-    def selecionar_mes(self, m):
+        tabs = TabbedPanel(do_default_tab=False)
+        tab1 = TabbedPanelItem(text="Contas")
+        tab1.add_widget(self.aba_contas)
+        tab2 = TabbedPanelItem(text="Compras")
+        tab2.add_widget(self.aba_compras)
+        tabs.add_widget(tab1)
+        tabs.add_widget(tab2)
+        self.add_widget(tabs)
+
+    def trocar_mes(self, delta):
+        m = mes_atual[0] + delta
+        a = ano_atual[0]
+        if m < 1:
+            m = 12
+            a -= 1
+        elif m > 12:
+            m = 1
+            a += 1
         mes_atual[0] = m
-        self.btn_mes.text = f"{MESES[m-1]} / {ano_atual[0]}"
-        self.aba_contas._trocando_mes = True
-        self.aba_contas.entry_salario.text = ""
-        sal = get_salario(m, ano_atual[0])
-        if sal:
-            self.aba_contas.entry_salario.text = fmt_br(sal)
-        self.aba_contas._trocando_mes = False
+        ano_atual[0] = a
+        self.aba_contas.carregar_salario()
         self.aba_contas.atualizar()
         self.aba_compras.atualizar()
 
-    def mudar_ano(self, delta):
-        ano_atual[0] += delta
-        self.lbl_ano.text = str(ano_atual[0])
-        self.selecionar_mes(1)
+class ADMApp(App):
+    def build(self):
+        self.title = "ADM Lar - Corange"
+        return TelaPrincipal()
+
+    def on_start(self):
+        pedir_permissao_notificacao()
+        verificar_alarmes_ao_abrir()
 
 if __name__ == "__main__":
     ADMApp().run()
