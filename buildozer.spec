@@ -20,6 +20,10 @@ android.accept_sdk_license = True
 android.archs = arm64-v8a,armeabi-v7a
 android.allow_backup = True
 
+# Trava o python-for-android no develop - corrige o bug do pip
+p4a.fork = kivy
+p4a.branch = develop
+
 [buildozer]
 log_level = 2
 warn_on_root = 1
